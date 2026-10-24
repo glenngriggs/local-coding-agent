@@ -1,0 +1,102 @@
+# Components
+
+```mermaid
+flowchart LR
+    CLI["CLI<br/>assistant/__main__.py"]
+    Config["Config<br/>config.py"]
+    Client["Chat client<br/>client.py"]
+    Ollama[("Ollama<br/>qwen3.5:9b")]
+
+    subgraph Pair["Pair mode (assistant/pair)"]
+        REPL["REPL<br/>repl.py"]
+        Context["File context<br/>context.py"]
+        Edits["Edit blocks<br/>edits.py"]
+        Git["Git helpers<br/>git_tools.py"]
+    end
+
+    subgraph Agent["Agent mode (assistant/agent)"]
+        Loop["Agent loop<br/>loop.py"]
+        Tools["Tools<br/>tools.py"]
+        Approval["Approver<br/>approval.py"]
+        Policy["Policy<br/>policy.py"]
+        Compaction["Compaction<br/>compaction.py"]
+        Sessions["Sessions<br/>sessions.py"]
+    end
+
+    KB["Knowledge base<br/>memory/kb.py"]
+    Evals["Eval harness<br/>evals/run.py, gate.py"]
+    Log[("Decision log<br/>.assistant/decisions.jsonl")]
+    Workspace[("Workspace files")]
+
+    CLI --> Config
+    CLI --> REPL
+    CLI --> Loop
+    CLI --> KB
+    CLI --> Sessions
+    REPL --> Context
+    REPL --> Edits
+    REPL --> Git
+    REPL --> Client
+    Loop --> Client
+    Loop --> Tools
+    Loop --> Approval
+    Loop --> Compaction
+    Loop --> Sessions
+    Approval --> Policy
+    Approval --> Log
+    Tools --> Workspace
+    Edits --> Workspace
+    KB --> Client
+    Evals --> Loop
+    Client --> Ollama
+```
+
+## CLI
+
+`python -m assistant` with subcommands (`ping`, `chat`, `run`, `kb`, `sessions`). It loads the
+config, builds the client, and hands off to the right mode. No logic of its own beyond wiring.
+
+## Config
+
+Reads `config.yaml` into small dataclasses (`model`, `agent`, `approval`) and checks required fields
+so a typo fails at startup with a clear message. Sections added later (`policy`, `compaction`,
+`sessions`, `memory`) are read from the raw dict kept on the config.
+
+## Chat client
+
+A thin wrapper around `requests` for the OpenAI-compatible Chat Completions API. Sends messages and
+optional tool schemas, parses tool calls, and tracks tokens, cost, and latency. Raises
+`BudgetExceeded` when the token budget is used up and `ClientError` for anything that went wrong on
+the wire.
+
+## Pair mode
+
+- **REPL** reads a line, dispatches slash commands, and prints replies.
+- **File context** keeps the set of files added with `/add` and builds the context message.
+- **Edit blocks** parses SEARCH/REPLACE blocks from the model's reply, shows a diff, applies the
+  edits, and keeps a backup so `/undo` can restore it.
+- **Git helpers** gets the diff for `/commit` and runs the commit.
+
+## Agent mode
+
+- **Agent loop** sends the conversation to the model, runs each tool call through approval and then
+  the tool, appends results, and checks the six stop conditions after every step.
+- **Tools** implements `read_file`, `write_file`, `run_command`, and `finish`, plus their JSON
+  schemas. All paths are resolved inside the workspace root.
+- **Approver** decides allow or deny for each tool call (ask, rules, or auto mode) and writes every
+  decision to the JSONL log.
+- **Policy** is a hard allow/deny list for paths and commands checked before the approver. Nothing
+  can override a policy deny.
+- **Compaction** summarizes older turns when the conversation gets too long.
+- **Sessions** saves and loads a run's messages and state as JSON under `.assistant/sessions/`.
+
+## Knowledge base
+
+A folder of Markdown notes maintained by the model. `ingest` turns a source file into notes, `query`
+answers from them, and `lint` checks links and the index without calling the model.
+
+## Eval harness
+
+Runs each task in `evals/tasks/` several times against a fresh copy of its fixture repo, records
+pass/fail, cost, and latency, and writes a report. `gate.py` fails CI if the pass rate drops under
+the threshold.

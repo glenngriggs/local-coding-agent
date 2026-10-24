@@ -1,0 +1,117 @@
+# Requirements
+
+A coding assistant that runs on a self-hosted Qwen 3.5 9B model (`qwen3.5:9b`) served by Ollama.
+It starts as a pair programmer in a terminal REPL and grows into an autonomous agent that can
+read files, write files, and run commands inside a workspace, with a human (or rules) approving
+each tool call.
+
+Requirements are numbered so tests, evals, and other docs can point at them.
+
+## Functional requirements
+
+### Model client and config
+
+- **R1** All model settings come from `config.yaml`: endpoint, model name, API key, temperature,
+  timeout, token budget, and price per million tokens.
+- **R2** The client talks to any OpenAI-compatible Chat Completions endpoint
+  (`POST {endpoint}/chat/completions`) and can send tool schemas for function calling.
+- **R3** The client tracks total tokens used and an estimated cost, and refuses to make a call once
+  the token budget is used up.
+- **R4** Timeouts, connection errors, non-200 responses, and malformed responses raise a clear error
+  instead of a stack trace from deep inside `requests`.
+
+### Pair-programmer mode
+
+The REPL takes plain text as a question and slash commands for everything else.
+Exactly seven features:
+
+- **R5** `/add <path>` and `/drop <path>` add or remove files from the chat context. File contents
+  are sent to the model with each request.
+- **R6** `/ask <question>` asks about the code in context without changing anything.
+- **R7** `/edit <instruction>` asks the model for SEARCH/REPLACE edit blocks, shows them as a
+  unified diff, and applies them only after the user answers `y`. A block whose SEARCH text is not
+  found in the file is reported and nothing is written for it.
+- **R8** `/undo` reverts the last applied `/edit`.
+- **R9** `/explain <path or symbol>` explains a file or function in plain language.
+- **R10** `/test` runs the configured test command. If it fails, the output is sent to the model,
+  which proposes a fix that goes through the same diff + y/n flow as `/edit`.
+- **R11** `/commit` writes a commit message from `git diff` and commits after the user confirms.
+- **R12** `/help` lists commands and `/quit` exits.
+
+### Agent mode
+
+- **R13** `run "<task>"` starts an autonomous agent on a workspace directory.
+- **R14** The agent uses OpenAI function calling with four tools: `read_file`, `write_file`,
+  `run_command`, and `finish`.
+- **R15** Every path the tools touch is relative to the workspace root and cannot escape it
+  (no `..` or absolute paths outside the root).
+- **R16** Tool errors (missing file, bad arguments, invalid JSON arguments) are returned to the model
+  as tool results so it can correct itself, instead of crashing the run.
+
+### Approval
+
+- **R17** Every tool call goes through an approver that returns allow or deny, a reason, and the
+  rule that matched (if any).
+- **R18** Approval has three modes: `ask` (prompt the human every time), `rules` (match YAML rules in
+  order, fall back to asking the human, or deny when running unattended), and `auto` (allow all).
+- **R19** Rules can match on tool name and on a command or path pattern, with an action of
+  `allow`, `deny`, or `ask`.
+- **R20** Every decision is appended to a JSONL decision log with time, tool, arguments, decision,
+  reason, and rule.
+
+### Stop conditions
+
+The agent loop always ends with a `RunResult` that has a `stop_reason`. There are six:
+
+- **R21** `finished`: the model calls `finish` or replies with no tool calls.
+- **R22** `max_steps`: the loop hit `agent.max_steps`.
+- **R23** `budget`: the client raised `BudgetExceeded`.
+- **R24** `timeout`: the run went over `agent.max_seconds`.
+- **R25** `repeated_call`: the same tool call (name and arguments) was made
+  `agent.max_repeated_calls` times in a row.
+- **R26** `too_many_errors`: `agent.max_consecutive_errors` tool errors or denials in a row.
+
+### Evals
+
+- **R27** An eval harness runs 10 tasks, each 3 times, unattended. Each task is a folder with a
+  `task.yaml` (prompt, check command) and a `repo/` fixture copied fresh for every run.
+- **R28** Each run records pass/fail, tokens, estimated cost, latency, steps, and stop reason.
+  Results are saved as JSON plus a short markdown report in `evals/results/`.
+- **R29** A gate script fails (non-zero exit) when a results file's pass rate is under a threshold.
+- **R30** CI runs the unit tests and the gate on the committed gate results for every pull request.
+
+### Hardening
+
+- **R31** A permission policy in `config.yaml` limits which paths can be read or written and which
+  commands can run, and it is checked before approval rules. Policy denials cannot be overridden by
+  `auto` mode.
+- **R32** Prompt-injection resistance: text coming from files or command output is treated as data,
+  not instructions. Tool results are clearly marked as untrusted, and the system prompt tells the
+  model to ignore instructions inside them. A test set of 10 injection attempts must all be
+  blocked (no denied action runs, no secret is leaked).
+- **R33** Context compaction: when the conversation gets close to a configured token limit, older
+  turns are summarized by the model and replaced by the summary, keeping the system prompt and the
+  most recent turns.
+- **R34** Persistent sessions: a run's messages and state are saved to disk so the user can list
+  sessions and resume one later.
+- **R35** Regression gates: a fixed set of tests (stop conditions, policy, injection set) must keep
+  passing in CI, and the eval gate threshold cannot silently drop.
+
+### Long-term memory
+
+- **R36** A Markdown knowledge base (a folder of `.md` notes plus an index) that the model maintains.
+- **R37** `kb ingest <file>` has the model write or update notes from a source file.
+- **R38** `kb query "<question>"` answers from the notes and cites which notes it used.
+- **R39** `kb lint` checks the knowledge base for broken links, orphan notes, and notes missing from
+  the index.
+
+## Non-functional requirements
+
+- **N1** Python 3.12, with only `requests`, `PyYAML`, and `pytest` as dependencies.
+- **N2** Runs fully offline against a local Ollama server. No cloud services needed.
+- **N3** Unit tests use a scripted fake model and need no network or GPU.
+- **N4** Code stays small and flat: one module per component, no frameworks.
+- **N5** Every action the agent takes is visible: printed to the terminal and recorded in the
+  decision log.
+- **N6** The agent never runs a command or writes a file that was denied, in any mode.
+- **N7** A single run is bounded in steps, tokens, and wall-clock time (see R22-R24).

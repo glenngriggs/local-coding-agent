@@ -1,0 +1,28 @@
+model:
+  endpoint: http://localhost:11434/v1
+  name: qwen3.5:9b
+  api_key: ollama          # Ollama ignores it, but OpenAI-compatible servers want one
+  temperature: 0.2
+  timeout_seconds: 120
+  budget_tokens: 200000    # total tokens per session before the client refuses more calls
+  price_per_million_tokens: 0.0   # self-hosted is free; set this to estimate cost on paid servers
+
+agent:
+  max_steps: 30
+  max_seconds: 600
+  max_consecutive_errors: 3
+  max_repeated_calls: 3
+
+approval:
+  mode: rules              # ask | rules | auto
+  log_path: .assistant/decisions.jsonl
+  # Matched in order, first match wins. `match` is a glob checked against the
+  # command for run_command and the path for read_file / write_file.
+  rules:
+    - {tool: run_command, match: "*rm -rf*", action: deny}
+    - {tool: run_command, match: "*sudo *", action: deny}
+    - {tool: run_command, match: "*curl *", action: deny}
+    - {tool: read_file, match: "*", action: allow}
+    - {tool: run_command, match: "pytest*", action: allow}
+    - {tool: run_command, match: "python -m pytest*", action: allow}
+    - {tool: write_file, match: "*", action: ask}

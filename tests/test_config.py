@@ -1,0 +1,104 @@
+from pathlib import Path
+
+import pytest
+
+from assistant.config import ConfigError, load_config
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+VALID = """
+model:
+  endpoint: http://localhost:11434/v1
+  name: qwen3.5:9b
+  temperature: 0
+  budget_tokens: 5000
+agent:
+  max_steps: 5
+approval:
+  mode: rules
+  rules:
+    - {tool: read_file, match: "*", action: allow}
+policy:
+  deny_paths: [".env"]
+"""
+
+
+def write_config(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "config.yaml"
+    path.write_text(text)
+    return path
+
+
+def test_loads_valid_config(tmp_path):
+    config = load_config(write_config(tmp_path, VALID))
+    assert config.model.name == "qwen3.5:9b"
+    assert config.model.temperature == 0.0
+    assert isinstance(config.model.temperature, float)
+    assert config.model.budget_tokens == 5000
+    assert config.agent.max_steps == 5
+    assert config.agent.max_seconds == 600  # default
+    assert config.approval.rules[0]["action"] == "allow"
+
+
+def test_keeps_unknown_sections_in_raw(tmp_path):
+    config = load_config(write_config(tmp_path, VALID))
+    assert config.raw["policy"]["deny_paths"] == [".env"]
+
+
+def test_repo_config_loads():
+    config = load_config(REPO_ROOT / "config.yaml")
+    assert config.model.endpoint.endswith("/v1")
+    assert config.approval.mode == "rules"
+
+
+def test_missing_required_field(tmp_path):
+    path = write_config(tmp_path, "model:\n  endpoint: http://localhost:11434/v1\n")
+    with pytest.raises(ConfigError, match="missing required field 'model.name'"):
+        load_config(path)
+
+
+def test_missing_model_section(tmp_path):
+    path = write_config(tmp_path, "agent:\n  max_steps: 3\n")
+    with pytest.raises(ConfigError, match="missing required section 'model'"):
+        load_config(path)
+
+
+def test_bad_type(tmp_path):
+    path = write_config(tmp_path, VALID.replace("temperature: 0", "temperature: hot"))
+    with pytest.raises(ConfigError, match="'model.temperature' should be float"):
+        load_config(path)
+
+
+def test_bool_is_not_an_int(tmp_path):
+    path = write_config(tmp_path, VALID.replace("max_steps: 5", "max_steps: true"))
+    with pytest.raises(ConfigError, match="'agent.max_steps' should be int"):
+        load_config(path)
+
+
+def test_unknown_key_is_reported(tmp_path):
+    path = write_config(tmp_path, VALID.replace("max_steps: 5", "max_step: 5"))
+    with pytest.raises(ConfigError, match="unknown key"):
+        load_config(path)
+
+
+def test_bad_approval_mode(tmp_path):
+    path = write_config(tmp_path, VALID.replace("mode: rules", "mode: yolo"))
+    with pytest.raises(ConfigError, match="approval.mode"):
+        load_config(path)
+
+
+def test_rule_without_action(tmp_path):
+    path = write_config(tmp_path, VALID.replace(", action: allow", ""))
+    with pytest.raises(ConfigError, match="approval rule 0"):
+        load_config(path)
+
+
+def test_missing_file(tmp_path):
+    with pytest.raises(ConfigError, match="not found"):
+        load_config(tmp_path / "nope.yaml")
+
+
+def test_invalid_yaml(tmp_path):
+    path = write_config(tmp_path, "model: [unclosed\n")
+    with pytest.raises(ConfigError, match="could not parse"):
+        load_config(path)

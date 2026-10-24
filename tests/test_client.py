@@ -91,6 +91,13 @@ def test_success(server):
     assert request["json"]["temperature"] == 0.3
     assert request["json"]["messages"] == [{"role": "user", "content": "hi"}]
     assert "tools" not in request["json"]
+    assert "reasoning_effort" not in request["json"]
+
+
+def test_sends_reasoning_effort_when_set(server):
+    server.body = completion({"role": "assistant", "content": "ok"})
+    make_client(server, reasoning_effort="none").chat([{"role": "user", "content": "hi"}])
+    assert server.requests[0]["json"]["reasoning_effort"] == "none"
 
 
 def test_strips_inline_think_block(server):

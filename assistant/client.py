@@ -67,6 +67,8 @@ class ChatClient:
         }
         if tools:
             payload["tools"] = tools
+        if self.config.reasoning_effort is not None:
+            payload["reasoning_effort"] = self.config.reasoning_effort
 
         start = time.monotonic()
         response = self._post(payload)

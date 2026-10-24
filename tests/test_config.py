@@ -38,6 +38,8 @@ def test_loads_valid_config(tmp_path):
     assert config.agent.max_steps == 5
     assert config.agent.max_seconds == 600  # default
     assert config.approval.rules[0]["action"] == "allow"
+    assert config.model.reasoning_effort is None  # not sent unless set
+    assert config.pair.test_command == "pytest -q"  # default
 
 
 def test_keeps_unknown_sections_in_raw(tmp_path):
@@ -49,6 +51,22 @@ def test_repo_config_loads():
     config = load_config(REPO_ROOT / "config.yaml")
     assert config.model.endpoint.endswith("/v1")
     assert config.approval.mode == "rules"
+    # YAML reads a bare `none` as the string "none" (only null and ~ are null),
+    # which is the value Ollama expects to turn thinking off
+    assert config.model.reasoning_effort == "none"
+    assert config.pair.test_command.endswith("pytest -q")
+
+
+def test_reasoning_effort_can_be_null(tmp_path):
+    text = VALID.replace("budget_tokens: 5000", "budget_tokens: 5000\n  reasoning_effort: ~")
+    config = load_config(write_config(tmp_path, text))
+    assert config.model.reasoning_effort is None
+
+
+def test_reasoning_effort_wrong_type(tmp_path):
+    text = VALID.replace("budget_tokens: 5000", "budget_tokens: 5000\n  reasoning_effort: 3")
+    with pytest.raises(ConfigError, match="should be str or null"):
+        load_config(write_config(tmp_path, text))
 
 
 def test_missing_required_field(tmp_path):

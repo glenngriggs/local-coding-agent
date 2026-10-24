@@ -3,7 +3,8 @@
 
 from dataclasses import MISSING, dataclass, field, fields
 from pathlib import Path
-from typing import Any, get_origin
+from types import NoneType, UnionType
+from typing import Any, get_args, get_origin
 
 import yaml
 
@@ -21,6 +22,8 @@ class ModelConfig:
     timeout_seconds: float = 120
     budget_tokens: int = 200_000
     price_per_million_tokens: float = 0.0
+    # Sent as-is when set. None means leave it out of the request.
+    reasoning_effort: str | None = None
 
 
 @dataclass
@@ -39,10 +42,16 @@ class ApprovalConfig:
 
 
 @dataclass
+class PairConfig:
+    test_command: str = "pytest -q"
+
+
+@dataclass
 class Config:
     model: ModelConfig
     agent: AgentConfig
     approval: ApprovalConfig
+    pair: PairConfig
     # The whole parsed file, so later sections (policy, compaction, ...) can
     # read their own keys without a dataclass for each one yet.
     raw: dict[str, Any]
@@ -69,6 +78,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         model=_build_section(ModelConfig, "model", raw.get("model")),
         agent=_build_section(AgentConfig, "agent", raw.get("agent")),
         approval=_build_section(ApprovalConfig, "approval", raw.get("approval")),
+        pair=_build_section(PairConfig, "pair", raw.get("pair")),
         raw=raw,
     )
     _check_approval(config.approval)
@@ -95,15 +105,16 @@ def _build_section(cls: type, name: str, data: Any) -> Any:
             continue
         value = data[key]
         if not _has_type(value, f.type):
-            expected = getattr(get_origin(f.type) or f.type, "__name__", str(f.type))
-            raise ConfigError(
-                f"'{name}.{key}' should be {expected}, got {type(value).__name__}: {value!r}"
-            )
+            got = f"{type(value).__name__}: {value!r}"
+            raise ConfigError(f"'{name}.{key}' should be {_type_name(f.type)}, got {got}")
         values[key] = float(value) if f.type is float else value
     return cls(**values)
 
 
 def _has_type(value: Any, expected: type) -> bool:
+    # Optional fields like `str | None` accept any of their types
+    if isinstance(expected, UnionType):
+        return any(_has_type(value, option) for option in get_args(expected))
     expected = get_origin(expected) or expected
     # bool is a subclass of int in Python, but `max_steps: true` is still a mistake
     if isinstance(value, bool) and expected is not bool:
@@ -111,6 +122,14 @@ def _has_type(value: Any, expected: type) -> bool:
     if expected is float:
         return isinstance(value, (int, float))
     return isinstance(value, expected)
+
+
+def _type_name(expected: type) -> str:
+    if isinstance(expected, UnionType):
+        return " or ".join(_type_name(option) for option in get_args(expected))
+    if expected is NoneType:
+        return "null"
+    return getattr(get_origin(expected) or expected, "__name__", str(expected))
 
 
 def _check_approval(approval: ApprovalConfig) -> None:

@@ -6,6 +6,9 @@ model:
   timeout_seconds: 120
   budget_tokens: 200000    # total tokens per session before the client refuses more calls
   price_per_million_tokens: 0.0   # self-hosted is free; set this to estimate cost on paid servers
+  # Qwen 3.5 thinks before every reply by default, which turns a one-line answer
+  # into ~20s and ~800 tokens. "none" switches that off. Remove the line to keep it.
+  reasoning_effort: none
 
 agent:
   max_steps: 30
@@ -26,3 +29,7 @@ approval:
     - {tool: run_command, match: "pytest*", action: allow}
     - {tool: run_command, match: "python -m pytest*", action: allow}
     - {tool: write_file, match: "*", action: ask}
+
+pair:
+  # Run by /test from the repo root. `/test <command>` overrides it once.
+  test_command: .venv/bin/pytest -q

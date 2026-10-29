@@ -3,9 +3,11 @@
 
 import argparse
 import sys
+from pathlib import Path
 
 from assistant.client import BudgetExceeded, ChatClient, ClientError
 from assistant.config import Config, ConfigError, load_config
+from assistant.pair.repl import PairSession
 
 
 def cmd_ping(config: Config, args: argparse.Namespace) -> int:
@@ -20,6 +22,17 @@ def cmd_ping(config: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_chat(config: Config, args: argparse.Namespace) -> int:
+    # Pair-programmer REPL on the repo at --root
+    root = Path(args.root)
+    if not root.is_dir():
+        print(f"error: --root {root} is not a directory", file=sys.stderr)
+        return 1
+    session = PairSession(ChatClient(config.model), root, config.pair.test_command)
+    session.run()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="assistant", description="Local coding assistant")
     parser.add_argument("--config", default="config.yaml", help="path to config.yaml")
@@ -28,6 +41,10 @@ def build_parser() -> argparse.ArgumentParser:
     ping = commands.add_parser("ping", help="send one message to check the model server")
     ping.add_argument("message", nargs="?", default="Reply with one short sentence: are you up?")
     ping.set_defaults(handler=cmd_ping)
+
+    chat = commands.add_parser("chat", help="pair-program on a repo in a REPL")
+    chat.add_argument("--root", default=".", help="repo to work in (default: current directory)")
+    chat.set_defaults(handler=cmd_chat)
 
     return parser
 

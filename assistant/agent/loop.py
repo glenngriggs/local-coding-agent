@@ -1,0 +1,157 @@
+# The agent loop: send the conversation to the model, run each tool call it
+# asks for through approval and then the tool, feed the results back, and
+# repeat until one of the six stop conditions fires.
+
+import json
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from assistant.agent import tools
+from assistant.agent.approval import Approver
+from assistant.client import BudgetExceeded, ChatClient, ClientError, ToolCall
+from assistant.config import AgentConfig
+
+SYSTEM_PROMPT = """You are a coding agent working inside a code repository.
+You act only by calling tools.
+
+How to work:
+- Read the files you need before changing them. Don't guess what a file contains.
+- write_file replaces the whole file, so always send the complete new contents.
+- After changing code, run the tests with run_command to check your work: pytest -q
+- If a tool call is denied or fails, read the reason and try something different.
+- When the task is done, call finish with a short summary. Don't stop without calling finish.
+
+All paths are relative to the repository root."""
+
+
+@dataclass
+class RunResult:
+    stop_reason: str  # finished, max_steps, budget, timeout, repeated_call, too_many_errors
+    steps: int
+    total_tokens: int
+    cost: float
+    elapsed_seconds: float
+    summary: str
+    messages: list[dict]
+
+
+def run_agent(
+    task: str,
+    client: ChatClient,  # or anything with the same chat() method, like FakeClient
+    approver: Approver,
+    config: AgentConfig,
+    workspace: Path,
+    print_fn: Callable[[str], None] = print,
+) -> RunResult:
+    workspace = workspace.resolve()
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": first_message(task, workspace)},
+    ]
+    start = time.monotonic()
+    steps = 0
+    errors = 0  # tool errors, denials and client errors in a row
+    last_call = None
+    repeats = 0  # how many times in a row last_call has been made
+
+    def stop(reason: str, summary: str = "") -> RunResult:
+        return RunResult(
+            stop_reason=reason,
+            steps=steps,
+            total_tokens=client.total_tokens,
+            cost=client.cost,
+            elapsed_seconds=time.monotonic() - start,
+            summary=summary,
+            messages=messages,
+        )
+
+    while True:
+        # One step is one model call plus the tool calls in its reply
+        if time.monotonic() - start > config.max_seconds:
+            return stop("timeout", f"ran out of time after {config.max_seconds:g}s")
+        if steps >= config.max_steps:
+            return stop("max_steps", f"hit the limit of {config.max_steps} steps")
+        steps += 1
+
+        try:
+            reply = client.chat(messages, tools=tools.TOOL_SCHEMAS)
+        except BudgetExceeded as e:
+            return stop("budget", str(e))
+        except ClientError as e:
+            # The server may just be slow once, so retry on the next step
+            print_fn(f"[{steps}] model error: {e}")
+            errors += 1
+            if errors >= config.max_consecutive_errors:
+                return stop("too_many_errors", f"model error: {e}")
+            continue
+
+        messages.append(reply.message)
+        if not reply.tool_calls:
+            # A plain reply means the model thinks it's done
+            return stop("finished", reply.content)
+
+        for call in reply.tool_calls:
+            if call.name == "finish":
+                summary = finish_summary(call)
+                print_fn(f"[{steps}] finish: {summary}")
+                return stop("finished", summary)
+
+            key = call_key(call)
+            repeats = repeats + 1 if key == last_call else 1
+            last_call = key
+            if repeats >= config.max_repeated_calls:
+                print_fn(f"[{steps}] {call.name} {tools.short_args(call)} (repeated)")
+                return stop("repeated_call", f"{call.name} called {repeats} times in a row")
+
+            output, ok = handle_call(call, approver, config, workspace, steps, print_fn)
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
+            errors = 0 if ok else errors + 1
+            if errors >= config.max_consecutive_errors:
+                return stop("too_many_errors", f"{errors} failed or denied tool calls in a row")
+
+
+def handle_call(
+    call: ToolCall,
+    approver: Approver,
+    config: AgentConfig,
+    workspace: Path,
+    step: int,
+    print_fn: Callable[[str], None],
+) -> tuple[str, bool]:
+    # Runs one tool call and returns (text for the model, whether it worked).
+    # Calls with broken arguments skip approval since there's nothing to run.
+    label = f"[{step}] {call.name} {tools.short_args(call)}"
+    error = tools.check_arguments(call)
+    if error:
+        print_fn(f"{label} -> bad call: {error}")
+        return f"Error: {error}", False
+
+    decision = approver.decide(call)
+    print_fn(f"{label} -> {decision.action} ({decision.reason})")
+    if decision.action != "allow":
+        return f"Denied: {decision.reason}. Don't retry the same call; try another way.", False
+
+    result = tools.run_tool(call, workspace, config.command_timeout_seconds)
+    if result.is_error:
+        print_fn(f"    {result.output}")
+    return result.output, not result.is_error
+
+
+def call_key(call: ToolCall) -> str:
+    # Same tool with the same arguments, whatever order the keys came in
+    if isinstance(call.arguments, dict):
+        return call.name + json.dumps(call.arguments, sort_keys=True)
+    return call.name + call.arguments
+
+
+def first_message(task: str, workspace: Path) -> str:
+    files = "\n".join(tools.list_files(workspace)) or "(no files yet)"
+    return f"{task}\n\nFiles in the repository:\n{files}"
+
+
+def finish_summary(call: ToolCall) -> str:
+    if isinstance(call.arguments, dict):
+        return str(call.arguments.get("summary", ""))
+    return call.arguments

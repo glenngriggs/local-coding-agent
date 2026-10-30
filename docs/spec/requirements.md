@@ -55,7 +55,8 @@ Exactly seven features:
 - **R18** Approval has three modes: `ask` (prompt the human every time), `rules` (match YAML rules in
   order, fall back to asking the human, or deny when running unattended), and `auto` (allow all).
 - **R19** Rules can match on tool name and on a command or path pattern, with an action of
-  `allow`, `deny`, or `ask`.
+  `allow`, `deny`, or `ask`. Commands run without a shell, and a rule never auto-allows a command
+  containing shell characters (`; & | $ ( ) < >`, backticks, newlines); those go to the human.
 - **R20** Every decision is appended to a JSONL decision log with time, tool, arguments, decision,
   reason, and rule.
 
@@ -69,7 +70,8 @@ The agent loop always ends with a `RunResult` that has a `stop_reason`. There ar
 - **R24** `timeout`: the run went over `agent.max_seconds`.
 - **R25** `repeated_call`: the same tool call (name and arguments) was made
   `agent.max_repeated_calls` times in a row.
-- **R26** `too_many_errors`: `agent.max_consecutive_errors` tool errors or denials in a row.
+- **R26** `too_many_errors`: `agent.max_consecutive_errors` tool errors, denials, or model errors
+  in a row.
 
 ### Evals
 

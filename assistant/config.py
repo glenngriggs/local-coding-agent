@@ -32,6 +32,7 @@ class AgentConfig:
     max_seconds: float = 600
     max_consecutive_errors: int = 3
     max_repeated_calls: int = 3
+    command_timeout_seconds: float = 60
 
 
 @dataclass

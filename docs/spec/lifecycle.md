@@ -17,6 +17,7 @@ stateDiagram-v2
 
     ToolCall --> Finished: finish tool
     ToolCall --> RepeatedCall: same call max_repeated_calls times
+    ToolCall --> ToolError: bad arguments
     ToolCall --> Approval
 
     Approval --> Executing: allowed
@@ -49,8 +50,10 @@ stateDiagram-v2
 | RepeatedCall | `repeated_call` | R25 |
 | TooManyErrors | `too_many_errors` | R26 |
 
-Denials and tool errors both count toward `too_many_errors`. A successful tool call resets the
-counter.
+Denials, tool errors, and model errors (`ClientError`, retried on the next step) all count toward
+`too_many_errors`. A successful tool call resets the counter. A call whose arguments are not valid
+JSON, or are missing a field, skips approval and goes straight back to the model as an error, since
+there is nothing to approve.
 
 ## Session
 

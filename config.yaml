@@ -15,19 +15,31 @@ agent:
   max_seconds: 600
   max_consecutive_errors: 3
   max_repeated_calls: 3
+  command_timeout_seconds: 60   # per run_command call
 
 approval:
   mode: rules              # ask | rules | auto
   log_path: .assistant/decisions.jsonl
   # Matched in order, first match wins. `match` is a glob checked against the
   # command for run_command and the path for read_file / write_file.
+  # Commands run without a shell, and a rule never auto-allows a command with
+  # shell characters (; & | ` $ ( ) < >) in it, those always go to the human.
+  # Command rules are exact on purpose: `pytest*` would also allow things like
+  # `pytest --basetemp=/some/dir`, which deletes that directory.
   rules:
     - {tool: run_command, match: "*rm -rf*", action: deny}
     - {tool: run_command, match: "*sudo *", action: deny}
     - {tool: run_command, match: "*curl *", action: deny}
+    - {tool: run_command, match: "*wget *", action: deny}
     - {tool: read_file, match: "*", action: allow}
-    - {tool: run_command, match: "pytest*", action: allow}
-    - {tool: run_command, match: "python -m pytest*", action: allow}
+    - {tool: run_command, match: "pytest", action: allow}
+    - {tool: run_command, match: "pytest -q", action: allow}
+    - {tool: run_command, match: "python -m pytest", action: allow}
+    - {tool: run_command, match: "python -m pytest -q", action: allow}
+    - {tool: run_command, match: ".venv/bin/pytest -q", action: allow}
+    - {tool: run_command, match: "ls", action: allow}
+    - {tool: run_command, match: "git status", action: allow}
+    - {tool: run_command, match: "git diff", action: allow}
     - {tool: write_file, match: "*", action: ask}
 
 pair:

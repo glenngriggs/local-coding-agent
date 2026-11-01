@@ -43,6 +43,35 @@ class ApprovalConfig:
 
 
 @dataclass
+class PolicyConfig:
+    # Hard limits that no approval mode or human answer can override. These
+    # defaults also apply when config.yaml has no policy section.
+    # A pattern without a slash matches any part of a path, so ".git" also
+    # covers sub/.git/config. A pattern with a slash matches the whole path
+    # from the workspace root. Matching ignores case.
+    protected_paths: list[str] = field(
+        default_factory=lambda: [
+            ".git", ".assistant", ".github", "config.yaml", ".gitconfig", ".config",
+        ]
+    )
+    secret_paths: list[str] = field(
+        default_factory=lambda: [
+            ".env", ".env.*", ".ssh", "id_rsa*", "id_ed25519*", "id_ecdsa*",
+            "*.pem", "*.key", ".netrc", ".pypirc",
+        ]
+    )
+    # Programs (or program + subcommand, like "git config") that run_command
+    # refuses wherever they appear in the command line.
+    blocked_commands: list[str] = field(
+        default_factory=lambda: [
+            "curl", "wget", "ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat",
+            "telnet", "ftp", "sudo", "su", "doas", "sh", "bash", "zsh", "dash",
+            "rm", "git config", "git push", "git remote",
+        ]
+    )
+
+
+@dataclass
 class PairConfig:
     test_command: str = "pytest -q"
 
@@ -52,8 +81,9 @@ class Config:
     model: ModelConfig
     agent: AgentConfig
     approval: ApprovalConfig
+    policy: PolicyConfig
     pair: PairConfig
-    # The whole parsed file, so later sections (policy, compaction, ...) can
+    # The whole parsed file, so later sections (compaction, sessions, ...) can
     # read their own keys without a dataclass for each one yet.
     raw: dict[str, Any]
 
@@ -79,10 +109,12 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         model=_build_section(ModelConfig, "model", raw.get("model")),
         agent=_build_section(AgentConfig, "agent", raw.get("agent")),
         approval=_build_section(ApprovalConfig, "approval", raw.get("approval")),
+        policy=_build_section(PolicyConfig, "policy", raw.get("policy")),
         pair=_build_section(PairConfig, "pair", raw.get("pair")),
         raw=raw,
     )
     _check_approval(config.approval)
+    _check_policy(config.policy)
     return config
 
 
@@ -143,3 +175,9 @@ def _check_approval(approval: ApprovalConfig) -> None:
             raise ConfigError(f"approval rule {i} needs a 'tool' key")
         if rule.get("action") not in RULE_ACTIONS:
             raise ConfigError(f"approval rule {i} needs an action in {RULE_ACTIONS}")
+
+
+def _check_policy(policy: PolicyConfig) -> None:
+    for f in fields(policy):
+        if not all(isinstance(item, str) and item for item in getattr(policy, f.name)):
+            raise ConfigError(f"'policy.{f.name}' should be a list of non-empty strings")

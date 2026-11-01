@@ -73,3 +73,11 @@ def test_hint_when_no_files_are_added(tmp_path):
     session, _, terminal = make_session(tmp_path, replies=["No idea."], test_command=CHECK_COMMAND)
     session.handle("/test")
     assert "/add the files involved" in terminal.text
+
+
+def test_test_output_is_escaped(tmp_path):
+    (tmp_path / "check.py").write_text("print('ok\\x1b[2J')\n")
+    session, _, terminal = make_session(tmp_path, test_command=f'"{sys.executable}" check.py')
+    session.handle("/test")
+    assert "\x1b" not in terminal.text
+    assert "ok\\x1b[2J" in terminal.text

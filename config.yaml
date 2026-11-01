@@ -43,6 +43,26 @@ approval:
     - {tool: run_command, match: "git diff", action: allow}
     - {tool: write_file, match: "*", action: ask}
 
+policy:
+  # Hard limits, checked before the approval rules in every mode (auto too).
+  # Nothing overrides a policy deny. Paths are checked after resolving them
+  # inside the workspace, and anything outside it is always denied.
+  # A pattern without a slash matches any part of a path (".git" also covers
+  # sub/.git/config). One with a slash matches from the workspace root.
+  # Protected paths can be read but not written. .gitconfig and .config are
+  # here so the agent can't plant git settings that an allowed git command runs.
+  protected_paths: [.git, .assistant, .github, config.yaml, .gitconfig, .config]
+  # Secret paths can't be read or written.
+  secret_paths: [.env, .env.*, .ssh, id_rsa*, id_ed25519*, id_ecdsa*, "*.pem", "*.key",
+                 .netrc, .pypirc]
+  # run_command refuses these wherever they show up in the command line:
+  # network tools, privilege tools, shells (they'd run a whole command line
+  # past these checks), deletes, and git commands that change config or remotes.
+  # A command that names a protected or secret path is refused too.
+  blocked_commands: [curl, wget, ssh, scp, sftp, rsync, nc, ncat, netcat, telnet, ftp,
+                     sudo, su, doas, sh, bash, zsh, dash,
+                     rm, git config, git push, git remote]
+
 pair:
   # Run by /test from the repo root. `/test <command>` overrides it once.
   test_command: .venv/bin/pytest -q

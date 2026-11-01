@@ -32,7 +32,22 @@ def get_diff(root: Path) -> tuple[str, bool]:
     return diff.strip(), False
 
 
-def commit(root: Path, message: str, stage_all: bool) -> str:
-    if stage_all:
-        run_git(root, "add", "-A")
+def files_to_commit(root: Path, staged: bool) -> list[str]:
+    # The exact files the commit will include, so the user sees them before
+    # saying yes. -z keeps odd file names (spaces, quotes) as they are.
+    if staged:
+        output = run_git(root, "diff", "--cached", "--name-only", "-z")
+        return [path for path in output.split("\0") if path]
+    output = run_git(root, "status", "--porcelain", "-z", "--untracked-files=all")
+    # Each entry is "XY path". Nothing is staged here, so there are no renames
+    # (the only entries that carry a second path).
+    return [entry[3:] for entry in output.split("\0") if entry]
+
+
+def commit(root: Path, message: str, paths: list[str]) -> str:
+    # Stages only the files the user was shown, never a blanket `add -A`.
+    # An empty list means the staged changes go in as they are. Literal
+    # pathspecs, so a file called "*" is just that file and not a glob.
+    if paths:
+        run_git(root, "--literal-pathspecs", "add", "--", *paths)
     return run_git(root, "commit", "-m", message).strip()

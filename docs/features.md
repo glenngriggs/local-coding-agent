@@ -24,8 +24,9 @@ Plain text is treated as a question. Everything else is a slash command.
    the end of the output goes to the model and its fix goes through the same diff and `y/n` as
    `/edit`. Tests: `tests/test_pair_test.py`
 
-7. **`/commit`** writes a one-line commit message from `git diff` and commits after you answer `y`.
-   It uses the staged changes if there are any, otherwise it stages everything.
+7. **`/commit`** writes a one-line commit message from `git diff`, lists the exact files that will
+   go in, and commits after you answer `y`. It uses the staged changes if there are any, otherwise
+   it stages only the files it listed.
    Tests: `tests/test_pair_commit.py`
 
 `/help` lists the commands and `/quit` leaves. The REPL itself is covered by

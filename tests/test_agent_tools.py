@@ -1,7 +1,9 @@
 # The agent's tools: file access stays inside the workspace, commands run
 # without a shell, and every problem becomes an error result.
 
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -140,3 +142,37 @@ def test_writing_the_same_content_says_nothing_changed(tmp_path):
     assert result.output.startswith("No change: app.py already has exactly this content")
     changed = call(tmp_path, "write_file", {"path": "app.py", "content": "x = 2\n"})
     assert changed.output == "Wrote 6 characters to app.py"
+
+
+def test_run_command_gets_a_minimal_environment(tmp_path, monkeypatch):
+    # Host secrets stay out of code the model wrote
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret")
+    monkeypatch.setenv("LANG", "C.UTF-8")
+    command = f'{PY} -c "import os; print(sorted(os.environ))"'
+    output = call(tmp_path, "run_command", {"command": command}).output
+    assert "OPENAI_API_KEY" not in output
+    assert "sk-secret" not in output
+    assert "'LANG'" in output and "'PATH'" in output
+
+
+def test_command_env_only_has_allowed_names(tmp_path, monkeypatch):
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "x")
+    env = tools.command_env(tmp_path)
+    git_settings = {"HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"}
+    assert set(env) <= set(tools.ENV_ALLOWLIST) | git_settings
+    # HOME is an empty folder outside the workspace, the same one every time
+    home = Path(env["HOME"])
+    assert home.is_dir() and not home.is_relative_to(tmp_path)
+    assert list(home.iterdir()) == []
+    assert tools.command_env(tmp_path / "other")["HOME"] == env["HOME"]
+
+
+def test_git_ignores_a_gitconfig_planted_in_the_workspace(tmp_path):
+    # If HOME were the workspace, this hook would run on `git status`
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "app.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "app.py"], cwd=tmp_path, check=True)
+    (tmp_path / "app.py").write_text("x = 2\n")
+    (tmp_path / ".gitconfig").write_text("[core]\n\tfsmonitor = touch pwned.txt\n")
+    call(tmp_path, "run_command", {"command": "git status"})
+    assert not (tmp_path / "pwned.txt").exists()

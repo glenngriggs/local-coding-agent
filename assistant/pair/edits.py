@@ -95,6 +95,11 @@ def plan_changes(root: Path, blocks: list[EditBlock]) -> list[FileChange]:
         except ContextError as e:
             raise EditError(f"block {number}: {e}")
         rel = full.relative_to(root.resolve()).as_posix()
+        # Writing into .git could plant a hook that runs on the next commit.
+        # Checked on the resolved path, and without case since some file
+        # systems treat .GIT as the same folder.
+        if ".git" in (part.lower() for part in Path(rel).parts):
+            raise EditError(f"block {number}: {rel} is inside .git, which edits can't change")
 
         if rel not in changes:
             old = full.read_text() if full.is_file() else None

@@ -10,6 +10,7 @@ from typing import Callable
 from assistant.client import BudgetExceeded, ChatClient, ClientError
 from assistant.pair import edits, git_tools
 from assistant.pair.context import ContextError, FileContext, resolve_in_root
+from assistant.safe_text import escape_control
 
 # Chat history is cut to the last 20 messages (10 exchanges) so long sessions
 # don't grow the prompt forever. File contents aren't stored in it at all.
@@ -73,8 +74,8 @@ class PairSession:
         self.root = root.resolve()
         self.test_command = test_command
         self.input_fn = input_fn
-        self.print_fn = print_fn
-        self.context = FileContext(self.root)
+        self.raw_print = print_fn
+        self.context = FileContext(self.root, warn=self.print_fn)
         self.history: list[dict] = []
         # Each entry is the backup from one applied edit, newest last
         self.undo_stack: list[list[tuple[Path, str | None]]] = []
@@ -100,6 +101,12 @@ class PairSession:
                 return
             if not self.handle(line):
                 return
+
+    def print_fn(self, text: str = "") -> None:
+        # Everything shown goes through escape_control. Model replies, diffs,
+        # file names and test output can hold terminal escape codes that would
+        # hide or rewrite what the user is about to say yes to.
+        self.raw_print(escape_control(str(text)))
 
     def handle(self, line: str) -> bool:
         # Runs one line of input. Returns False when the user wants to quit.
@@ -292,17 +299,24 @@ class PairSession:
         # A one-off request, so it doesn't use or add to the chat history
         prompt = COMMIT_PROMPT.format(diff=diff[:MAX_DIFF])
         reply = self.client.chat([{"role": "user", "content": prompt}]).content
-        message = clean_commit_message(reply)
+        # Escaped here too, so the message that gets committed is exactly
+        # the one shown
+        message = escape_control(clean_commit_message(reply))
         if not message:
             self.print_fn("The model didn't return a commit message.")
             return
 
-        what = "staged changes" if staged else "all changes"
+        paths = git_tools.files_to_commit(self.root, staged)
+        what = "staged files" if staged else "files"
         self.print_fn(f"Commit message: {message}")
-        if not self.confirm(f"Commit {what} with this message? [y/n] "):
+        self.print_fn(f"These {what} will be committed:")
+        for path in paths:
+            self.print_fn(f"  {path}")
+        if not self.confirm("Commit them with this message? [y/n] "):
             self.print_fn("Not committed.")
             return
-        self.print_fn(git_tools.commit(self.root, message, stage_all=not staged))
+        # Staged changes go in as they are; otherwise only the files listed
+        self.print_fn(git_tools.commit(self.root, message, [] if staged else paths))
 
     def cmd_help(self, arg: str) -> None:
         self.print_fn(HELP)

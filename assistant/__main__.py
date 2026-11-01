@@ -8,6 +8,7 @@ from pathlib import Path
 
 from assistant.agent.approval import Approver
 from assistant.agent.loop import run_agent
+from assistant.agent.policy import Policy
 from assistant.client import BudgetExceeded, ChatClient, ClientError
 from assistant.config import Config, ConfigError, load_config
 from assistant.pair.repl import PairSession
@@ -45,7 +46,7 @@ def cmd_run(config: Config, args: argparse.Namespace) -> int:
     approval = config.approval
     if args.mode:
         approval = dataclasses.replace(approval, mode=args.mode)
-    approver = Approver(approval, unattended=args.unattended)
+    approver = Approver(approval, Policy(config.policy, root), unattended=args.unattended)
 
     unattended = ", unattended" if args.unattended else ""
     print(f"Agent on {root.resolve()} (approval: {approval.mode}{unattended})")

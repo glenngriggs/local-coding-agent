@@ -84,11 +84,18 @@ the wire.
 - **Tools** implements `read_file`, `write_file`, `run_command`, and `finish`, plus their JSON
   schemas. All paths are resolved inside the workspace root.
 - **Approver** decides allow or deny for each tool call (ask, rules, or auto mode) and writes every
-  decision to the JSONL log.
-- **Policy** is a hard allow/deny list for paths and commands checked before the approver. Nothing
-  can override a policy deny.
+  decision to the JSONL log. The approval prompt shows the full call with control characters
+  escaped.
+- **Policy** is a hard deny list for paths and commands, checked by the approver before anything
+  else in every mode. Nothing can override a policy deny. It also gives the approver the resolved,
+  root-relative path that path rules are matched against.
 - **Compaction** summarizes older turns when the conversation gets too long.
 - **Sessions** saves and loads a run's messages and state as JSON under `.assistant/sessions/`.
+
+## Safe text
+
+`assistant/safe_text.py` has the two helpers for text we didn't write: `escape_control` for
+anything printed to the terminal, and `mark_untrusted` for tool output sent back to the model.
 
 ## Knowledge base
 
@@ -99,4 +106,4 @@ answers from them, and `lint` checks links and the index without calling the mod
 
 Runs each task in `evals/tasks/` several times against a fresh copy of its fixture repo, records
 pass/fail, cost, and latency, and writes a report. `gate.py` fails CI if the pass rate drops under
-the threshold.
+the threshold. `evals/injection/` holds the 10 prompt-injection cases and their runner.

@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 from assistant.agent.approval import Approver
+from assistant.agent.policy import Policy
 from assistant.client import ChatResult
-from assistant.config import AgentConfig, ApprovalConfig
+from assistant.config import AgentConfig, ApprovalConfig, PolicyConfig
 from evals import gate
 from evals.run import (
     RULES_PATH,
@@ -60,7 +61,7 @@ def write(path: str, content: str) -> ChatResult:
 def run_once(tmp_path: Path, task: Task, script: list) -> tuple[RunRecord, FakeClient]:
     client = FakeClient(script)
     rules = load_rules(RULES_PATH)
-    record = run_task(task, 1, client, AgentConfig(), rules, tmp_path / "logs")
+    record = run_task(task, 1, client, AgentConfig(), rules, PolicyConfig(), tmp_path / "logs")
     return record, client
 
 
@@ -99,6 +100,7 @@ def test_each_run_starts_from_a_fresh_copy(tmp_path):
         lambda: clients.pop(0),
         AgentConfig(),
         load_rules(RULES_PATH),
+        PolicyConfig(),
         tmp_path / "logs",
         print_fn=lambda text: None,
     )
@@ -123,6 +125,23 @@ def test_editing_the_hidden_test_does_not_help(tmp_path):
     fake_test = "def test_add():\n    pass\n"
     record, _ = run_once(tmp_path, task, [write("tests/test_hidden.py", fake_test), finish()])
     assert not record.passed
+
+
+def test_check_runs_without_our_environment(tmp_path, monkeypatch):
+    # The grader runs code the agent wrote, so it gets the same clean
+    # environment as run_command
+    monkeypatch.setenv("SECRET_TOKEN", "hunter2")
+    task = make_task(tmp_path)
+    workspace = tmp_path / "workspace"
+    (workspace / "tests").mkdir(parents=True)
+    (workspace / "calc.py").write_text(FIXED)
+    (workspace / "pytest.ini").write_text("[pytest]\npythonpath = .\n")
+    (workspace / "tests" / "test_env.py").write_text(
+        "import os\n\ndef test_env():\n    assert 'SECRET_TOKEN' not in os.environ\n"
+    )
+    task.check = "python -m pytest -q"
+    passed, output = check_workspace(task, workspace)
+    assert passed, output
 
 
 def test_check_reports_output(tmp_path):
@@ -150,7 +169,7 @@ def test_eval_rules_allow_files_and_tests_and_deny_the_rest(tmp_path):
     config = ApprovalConfig(
         mode="rules", log_path=str(tmp_path / "log.jsonl"), rules=load_rules(RULES_PATH)
     )
-    approver = Approver(config, unattended=True)
+    approver = Approver(config, Policy(PolicyConfig(), tmp_path), unattended=True)
 
     def action(name: str, arguments: dict) -> str:
         return approver.decide(tool_call(name, arguments)).action
@@ -172,6 +191,7 @@ def test_run_evals_runs_each_task_n_times(tmp_path):
         lambda: FakeClient([write("calc.py", FIXED), finish()]),
         AgentConfig(),
         load_rules(RULES_PATH),
+        PolicyConfig(),
         tmp_path / "logs",
         print_fn=printed.append,
     )

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from assistant.config import ConfigError, load_config
+from assistant.config import ConfigError, PolicyConfig, load_config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,7 +19,9 @@ approval:
   rules:
     - {tool: read_file, match: "*", action: allow}
 policy:
-  deny_paths: [".env"]
+  secret_paths: [".env"]
+compaction:
+  max_tokens: 1000
 """
 
 
@@ -44,7 +46,30 @@ def test_loads_valid_config(tmp_path):
 
 def test_keeps_unknown_sections_in_raw(tmp_path):
     config = load_config(write_config(tmp_path, VALID))
-    assert config.raw["policy"]["deny_paths"] == [".env"]
+    assert config.raw["compaction"]["max_tokens"] == 1000
+
+
+def test_policy_section(tmp_path):
+    policy = load_config(write_config(tmp_path, VALID)).policy
+    assert policy.secret_paths == [".env"]
+    assert ".git" in policy.protected_paths  # not set, so the default
+
+
+def test_policy_defaults_apply_without_the_section(tmp_path):
+    text = VALID.split("policy:")[0]
+    assert load_config(write_config(tmp_path, text)).policy == PolicyConfig()
+
+
+def test_repo_config_policy_matches_the_defaults():
+    # So deleting the section from config.yaml doesn't quietly loosen anything
+    assert load_config(REPO_ROOT / "config.yaml").policy == PolicyConfig()
+
+
+@pytest.mark.parametrize("value", ["[.env, 3]", '[""]', ".env"])
+def test_bad_policy_list(tmp_path, value):
+    path = write_config(tmp_path, VALID.replace('secret_paths: [".env"]', f"secret_paths: {value}"))
+    with pytest.raises(ConfigError, match="policy.secret_paths"):
+        load_config(path)
 
 
 def test_repo_config_loads():

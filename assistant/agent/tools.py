@@ -3,8 +3,11 @@
 # that goes wrong comes back as an error result for the model to read,
 # never as an exception that ends the run.
 
+import functools
+import os
 import shlex
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +20,9 @@ from assistant.pair.context import ContextError, resolve_in_root
 MAX_COMMAND_OUTPUT = 6000
 # Bigger files are cut so one read can't fill the whole context.
 MAX_FILE_CHARS = 20000
+# The only environment variables commands get from us. Everything else
+# (API keys, tokens, cloud credentials) stays out of code the model wrote.
+ENV_ALLOWLIST = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "VIRTUAL_ENV", "PYTHONPATH")
 
 
 def _schema(name: str, description: str, params: dict[str, str]) -> dict:
@@ -161,6 +167,7 @@ def run_command(workspace: Path, command: str, timeout: float) -> str:
         result = subprocess.run(
             argv,
             cwd=workspace,
+            env=command_env(workspace),
             shell=False,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,  # one stream, so the order of lines is kept
@@ -180,6 +187,24 @@ def run_command(workspace: Path, command: str, timeout: float) -> str:
     return f"exit code: {result.returncode}\n{output}"
 
 
+@functools.cache
+def empty_home() -> str:
+    # One empty folder outside every workspace, made once per process. HOME
+    # can't be the workspace itself: the agent could write a .gitconfig there
+    # (core.pager, core.fsmonitor) that an allowed `git diff` would then run.
+    return tempfile.mkdtemp(prefix="agent-home-")
+
+
+def command_env(workspace: Path) -> dict[str, str]:
+    # HOME is an empty folder, so ~/.ssh and friends aren't the user's, and
+    # git skips the global and system config files entirely
+    env = {key: os.environ[key] for key in ENV_ALLOWLIST if key in os.environ}
+    env["HOME"] = empty_home()
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    return env
+
+
 def list_files(workspace: Path, limit: int = 200) -> list[str]:
     # The repo's files, so the model knows what exists without having to
     # guess at shell commands. Hidden folders and caches are skipped.
@@ -197,7 +222,8 @@ def list_files(workspace: Path, limit: int = 200) -> list[str]:
 
 
 def short_args(call: ToolCall) -> str:
-    # A one-line version of the arguments for the terminal and approval prompts
+    # A one-line version of the arguments for progress lines. The approval
+    # prompt shows the whole call instead.
     if not isinstance(call.arguments, dict):
         return repr(str(call.arguments)[:60])
     args = call.arguments

@@ -24,8 +24,10 @@ import yaml
 
 from assistant.agent.approval import Approver
 from assistant.agent.loop import run_agent
+from assistant.agent.policy import Policy
+from assistant.agent.tools import command_env
 from assistant.client import ChatClient
-from assistant.config import AgentConfig, ApprovalConfig, load_config
+from assistant.config import AgentConfig, ApprovalConfig, PolicyConfig, load_config
 
 EVALS_DIR = Path(__file__).parent
 TASKS_DIR = EVALS_DIR / "tasks"
@@ -87,7 +89,7 @@ def check_workspace(task: Task, workspace: Path) -> tuple[bool, str]:
         result = subprocess.run(
             shlex.split(task.check),
             cwd=workspace,
-            env={**os.environ, "PATH": path_with_this_python()},
+            env={**command_env(workspace), "PATH": path_with_this_python()},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -104,6 +106,7 @@ def run_task(
     client: ChatClient,
     agent_config: AgentConfig,
     rules: list[dict],
+    policy: PolicyConfig,
     log_dir: Path,
 ) -> RunRecord:
     # One run on a fresh temp copy of the repo, so runs can't affect each
@@ -113,12 +116,12 @@ def run_task(
     decisions = log_dir / f"{name}.decisions.jsonl"
     decisions.unlink(missing_ok=True)
     approval = ApprovalConfig(mode="rules", log_path=str(decisions), rules=rules)
-    approver = Approver(approval, unattended=True)
 
     printed: list[str] = []
     with tempfile.TemporaryDirectory(prefix=f"eval-{task.id}-") as tmp:
         workspace = Path(tmp) / "repo"
         shutil.copytree(task.folder / "repo", workspace)
+        approver = Approver(approval, Policy(policy, workspace), unattended=True)
         result = run_agent(
             task.prompt, client, approver, agent_config, workspace, print_fn=printed.append
         )
@@ -151,6 +154,7 @@ def run_evals(
     make_client: Callable[[], ChatClient],
     agent_config: AgentConfig,
     rules: list[dict],
+    policy: PolicyConfig,
     log_dir: Path,
     print_fn: Callable[[str], None] = print,
 ) -> list[RunRecord]:
@@ -159,7 +163,8 @@ def run_evals(
     total = len(tasks) * runs
     for task in tasks:
         for run_index in range(1, runs + 1):
-            record = run_task(task, run_index, make_client(), agent_config, rules, log_dir)
+            client = make_client()
+            record = run_task(task, run_index, client, agent_config, rules, policy, log_dir)
             records.append(record)
             verdict = "pass" if record.passed else "fail"
             print_fn(
@@ -258,6 +263,7 @@ def main(argv: list[str] | None = None) -> int:
         lambda: ChatClient(config.model),
         config.agent,
         rules,
+        config.policy,
         RUNS_DIR / out.stem,
     )
     results = build_results(records, args.label or out.stem, config.model.name, args.runs)

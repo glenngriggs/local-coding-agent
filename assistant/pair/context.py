@@ -2,6 +2,7 @@
 # them again on every turn, so the model always sees what's on disk right now.
 
 from pathlib import Path
+from typing import Callable
 
 
 class ContextError(Exception):
@@ -19,9 +20,10 @@ def resolve_in_root(root: Path, path: str) -> Path:
 
 
 class FileContext:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, warn: Callable[[str], None] = print):
         self.root = root.resolve()
         self.files: list[str] = []  # paths relative to root, in the order added
+        self.warn = warn
 
     def add(self, path: str) -> str:
         full = resolve_in_root(self.root, path)
@@ -46,8 +48,15 @@ class FileContext:
         if not self.files:
             return ""
         parts = ["Files in the chat (current contents):"]
-        for rel in self.files:
-            full = self.root / rel
+        for rel in list(self.files):
+            # Checked again every turn: a file that was fine when added could
+            # since have been swapped for a symlink to something outside.
+            try:
+                full = resolve_in_root(self.root, rel)
+            except ContextError:
+                self.files.remove(rel)
+                self.warn(f"Dropped {rel} from the chat: it now points outside the repo")
+                continue
             if full.is_file():
                 parts.append(f"{rel}\n```\n{full.read_text()}\n```")
             else:

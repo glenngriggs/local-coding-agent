@@ -1,7 +1,7 @@
 # Approval rules for eval runs. They replace the rules in config.yaml, and
 # the harness runs in rules mode with nobody watching, so anything these
-# rules don't allow is denied. The tools already keep file paths inside the
-# workspace, which is a fresh temp copy of the task's repo.
+# rules don't allow is denied. The permission policy from config.yaml is
+# checked before these, and the workspace is a fresh temp copy of the repo.
 rules:
   - {tool: read_file, match: "*", action: allow}
   - {tool: write_file, match: "*", action: allow}

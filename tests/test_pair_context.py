@@ -77,3 +77,37 @@ def test_files_are_read_fresh_each_turn(tmp_path):
 
 def test_empty_context_builds_nothing(tmp_path):
     assert FileContext(tmp_path).build_message() == ""
+
+
+def test_file_swapped_for_a_symlink_out_is_dropped(tmp_path):
+    # Fine when added, but by the next turn it points outside the repo
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "app.py").write_text("x = 1\n")
+    (tmp_path / "secret.txt").write_text("hunter2")
+    warnings: list[str] = []
+    context = FileContext(repo, warn=warnings.append)
+    context.add("app.py")
+
+    (repo / "app.py").unlink()
+    (repo / "app.py").symlink_to(tmp_path / "secret.txt")
+
+    assert "hunter2" not in context.build_message()
+    assert context.files == []
+    assert warnings == ["Dropped app.py from the chat: it now points outside the repo"]
+
+
+def test_dropped_file_warning_reaches_the_terminal(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "app.py").write_text("x = 1\n")
+    (tmp_path / "secret.txt").write_text("hunter2")
+    session, client, terminal = make_session(repo, replies=["ok"])
+    session.handle("/add app.py")
+    (repo / "app.py").unlink()
+    (repo / "app.py").symlink_to(tmp_path / "secret.txt")
+
+    session.handle("/ask what does app.py do?")
+
+    assert "hunter2" not in client.calls[0]["messages"][0]["content"]
+    assert "Dropped app.py from the chat" in terminal.text

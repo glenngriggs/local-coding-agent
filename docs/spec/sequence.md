@@ -41,7 +41,8 @@ sequenceDiagram
 ## Agent mode: one step with a tool call
 
 One pass through the loop where the model asks to run a command. The policy is checked first, then
-the approver, and the decision is logged either way.
+the approver, and the decision is logged either way. Output from `read_file` and `run_command` goes
+back to the model wrapped in untrusted-data markers.
 
 ```mermaid
 sequenceDiagram
@@ -76,6 +77,7 @@ sequenceDiagram
     alt allowed
         Loop->>Tools: run_command("pytest -q")
         Tools-->>Loop: exit code + output
+        Loop->>Loop: wrap output as untrusted data
     else denied
         Loop->>Loop: tool result = "denied: reason"
     end

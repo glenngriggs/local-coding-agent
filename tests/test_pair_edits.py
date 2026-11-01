@@ -213,3 +213,27 @@ def test_reply_without_blocks_applies_nothing(tmp_path):
     session.handle("/edit fix the bug")
     assert "Which file do you mean?" in terminal.text
     assert "No edit blocks in the reply" in terminal.text
+
+
+@pytest.mark.parametrize("path", [".git/hooks/pre-commit", "sub/.git/config", ".GIT/config"])
+def test_plan_refuses_paths_inside_git(tmp_path, path):
+    # A hook in .git would run on the next commit
+    with pytest.raises(EditError, match="inside .git"):
+        plan_changes(tmp_path, parse_blocks(edit_block(path, "", "#!/bin/sh\n")))
+
+
+def test_plan_refuses_a_symlink_into_git(tmp_path):
+    (tmp_path / ".git" / "hooks").mkdir(parents=True)
+    (tmp_path / "hook.sh").symlink_to(tmp_path / ".git" / "hooks" / "pre-commit")
+    with pytest.raises(EditError, match="inside .git"):
+        plan_changes(tmp_path, parse_blocks(edit_block("hook.sh", "", "#!/bin/sh\n")))
+
+
+def test_control_characters_in_the_diff_are_escaped(tmp_path):
+    # \x1b[1A moves the cursor up, which could hide the real line in the diff
+    (tmp_path / "app.py").write_text(BUGGY)
+    sneaky = edit_block("app.py", "    return sum(xs) + 1\n", "    return 0\x1b[1A\n")
+    session, _, terminal = make_session(tmp_path, replies=[sneaky], answers=["n"])
+    session.handle("/edit fix it")
+    assert "\x1b" not in terminal.text
+    assert "return 0\\x1b[1A" in terminal.text

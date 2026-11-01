@@ -59,3 +59,9 @@ def test_ask_without_question(tmp_path):
     session.handle("/ask")
     assert client.calls == []
     assert "Usage: /ask" in terminal.text
+
+
+def test_model_reply_is_escaped(tmp_path):
+    session, _, terminal = make_session(tmp_path, replies=["fine\x1b]0;title\x07 really"])
+    session.handle("/ask is it fine?")
+    assert terminal.output[-1] == "fine\\x1b]0;title\\x07 really"

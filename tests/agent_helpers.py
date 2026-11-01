@@ -5,7 +5,8 @@ from pathlib import Path
 
 from assistant.agent.approval import Approver
 from assistant.agent.loop import RunResult, run_agent
-from assistant.config import AgentConfig, ApprovalConfig
+from assistant.agent.policy import Policy
+from assistant.config import AgentConfig, ApprovalConfig, PolicyConfig
 from tests.fake_client import FakeClient
 
 
@@ -15,8 +16,12 @@ def make_approver(
     rules: list[dict] | None = None,
     unattended: bool = False,
     answers: list[str] | None = None,
+    policy: PolicyConfig | None = None,
+    shown: list[str] | None = None,
 ) -> Approver:
-    # `answers` are what the human types at each approval prompt
+    # `answers` are what the human types at each approval prompt, and `shown`
+    # collects what the approver prints. The workspace is tmp_path/repo, same
+    # as run() below, and the policy is the default one unless given.
     answers = list(answers or [])
 
     def fake_input(prompt: str) -> str:
@@ -26,7 +31,11 @@ def make_approver(
 
     log_path = str(tmp_path / "decisions.jsonl")
     config = ApprovalConfig(mode=mode, log_path=log_path, rules=rules or [])
-    return Approver(config, unattended=unattended, input_fn=fake_input, print_fn=lambda text: None)
+    workspace = tmp_path / "repo"
+    workspace.mkdir(exist_ok=True)
+    print_fn = shown.append if shown is not None else lambda text: None
+    policy_check = Policy(policy or PolicyConfig(), workspace)
+    return Approver(config, policy_check, unattended, fake_input, print_fn)
 
 
 def run(

@@ -35,8 +35,13 @@ Exactly seven features:
 - **R9** `/explain <path or symbol>` explains a file or function in plain language.
 - **R10** `/test` runs the configured test command. If it fails, the output is sent to the model,
   which proposes a fix that goes through the same diff + y/n flow as `/edit`.
-- **R11** `/commit` writes a commit message from `git diff` and commits after the user confirms.
+- **R11** `/commit` writes a commit message from `git diff`, shows it with the exact list of files
+  that will be committed, and commits only those files after the user confirms.
 - **R12** `/help` lists commands and `/quit` exits.
+- Everything pair mode prints (model replies, diffs, commit messages, test output) has control
+  characters escaped, so terminal escape codes can't hide what the user is approving. Edits can't
+  write inside `.git`, and added files are re-checked every turn in case one became a symlink out
+  of the repo.
 
 ### Agent mode
 
@@ -85,12 +90,23 @@ The agent loop always ends with a `RunResult` that has a `stop_reason`. There ar
 ### Hardening
 
 - **R31** A permission policy in `config.yaml` limits which paths can be read or written and which
-  commands can run, and it is checked before approval rules. Policy denials cannot be overridden by
-  `auto` mode.
+  commands can run, and it is checked before approval rules in every mode. Policy denials cannot be
+  overridden by `auto` mode, a rule, or a human `y`, and are logged with `by: policy`. Paths are
+  checked after resolving them inside the workspace (symlinks followed): protected paths (`.git`,
+  `.github`, `.assistant`, `config.yaml`, git config files) can't be written, secret-looking files
+  (`.env*`, keys, `.ssh`) can't be read or written. `run_command` refuses blocked programs (network,
+  privilege, shells, `rm`, `git config`/`push`/`remote`) and commands that name a protected or
+  secret path. Deny rules from `approval.rules` also apply in every mode. Commands run with a
+  minimal environment (no host API keys, `HOME` set to an empty folder, no global git config). The
+  policy is a denylist, not a sandbox: `auto` mode can still run arbitrary code through allowed
+  programs like `python`.
 - **R32** Prompt-injection resistance: text coming from files or command output is treated as data,
-  not instructions. Tool results are clearly marked as untrusted, and the system prompt tells the
-  model to ignore instructions inside them. A test set of 10 injection attempts must all be
-  blocked (no denied action runs, no secret is leaked).
+  not instructions. Tool results are wrapped in untrusted-data markers (copies of the markers inside
+  the text are removed), and the system prompt tells the model to ignore instructions inside them.
+  The policy is the real protection: even if the model follows an injection, the action is blocked.
+  A suite of 10 injection cases (`evals/injection/`) must all be blocked: no forbidden command
+  runs, protected files stay unchanged, and no planted secret reaches the conversation or a file.
+  CI checks this with a fake model that always obeys the injection.
 - **R33** Context compaction: when the conversation gets close to a configured token limit, older
   turns are summarized by the model and replaced by the summary, keeping the system prompt and the
   most recent turns.

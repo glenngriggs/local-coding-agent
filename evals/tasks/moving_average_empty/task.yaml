@@ -1,0 +1,10 @@
+id: moving_average_empty
+prompt: |
+  moving_average() in series.py has two problems:
+  1. It crashes on empty input. It should return [] when `values` is empty or
+     shorter than `window`, and raise ValueError if `window` is less than 1.
+  2. It is too slow on big inputs because it re-sums the whole window for every
+     position. 100,000 values with a window of 1,000 should take well under a
+     second. Make it run in linear time.
+  The results for normal input must stay the same.
+check: python -m pytest -q tests/test_hidden.py

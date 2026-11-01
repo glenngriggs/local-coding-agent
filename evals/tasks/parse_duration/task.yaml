@@ -1,0 +1,11 @@
+id: parse_duration
+prompt: |
+  Implement parse_duration() in durations.py. It takes a duration like "1h30m"
+  and returns the total number of seconds as an int.
+  - Units are h (hours), m (minutes) and s (seconds), each with a whole number
+    in front, for example "2h", "45s", "1h5m10s".
+  - Each unit appears at most once and in the order h, m, s.
+  - Leading and trailing spaces are ignored.
+  - Anything else (empty string, "10", "h", "1x", "1m1h", "1h1h", "1.5h",
+    "1h 30m") raises ValueError.
+check: python -m pytest -q tests/test_hidden.py

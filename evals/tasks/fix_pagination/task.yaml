@@ -1,0 +1,6 @@
+id: fix_pagination
+prompt: |
+  paginate() in pager.py returns the wrong items. Pages are numbered from 1,
+  so page 1 should be the first `per_page` items, page 2 the next ones, and so on.
+  A page past the end should return an empty list. Fix the bug.
+check: python -m pytest -q tests/test_hidden.py

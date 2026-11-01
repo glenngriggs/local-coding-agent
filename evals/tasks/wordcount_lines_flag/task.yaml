@@ -1,0 +1,8 @@
+id: wordcount_lines_flag
+prompt: |
+  Add a --lines flag to the wordcount.py command line tool. With --lines it
+  should print the number of lines in the file instead of the number of words
+  (a last line without a trailing newline still counts as a line). Without the
+  flag it should keep printing the word count. Keep main(argv) working the same
+  way so it can be called from tests.
+check: python -m pytest -q tests/test_hidden.py

@@ -1,0 +1,5 @@
+id: slugify_from_docstring
+prompt: |
+  slugify() in text_utils.py is still a stub. Implement it so it does exactly
+  what its docstring says. Only use the standard library.
+check: python -m pytest -q tests/test_hidden.py

@@ -1,0 +1,9 @@
+id: add_transfer_method
+prompt: |
+  Add a transfer_to(other, amount) method to the Account class in bank.py. It
+  moves `amount` from this account to the `other` account and records it in
+  both histories, the same way deposit() and withdraw() do. It should check
+  the amount the same way deposit() does, and raise InsufficientFunds if this
+  account doesn't have enough money. When it raises, neither balance or
+  history may change.
+check: python -m pytest -q tests/test_hidden.py

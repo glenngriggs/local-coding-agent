@@ -1,0 +1,11 @@
+# Qwen 3.5 9B with a bigger context window for agent runs.
+# Ollama loads it with 4096 tokens by default and silently cuts longer
+# prompts, which an agent conversation passes after a few file reads.
+#
+# Create it with: ollama create qwen3.5-9b-agent -f ollama/Modelfile
+FROM qwen3.5:9b
+PARAMETER num_ctx 16384
+# Ollama's memory estimate leaves part of the model on the CPU at 16k
+# context on an 8GB card (about 29 tokens/s). It does fit, so put every
+# layer on the GPU (about 38 tokens/s, same as the 4k default).
+PARAMETER num_gpu 99

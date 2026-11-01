@@ -1,6 +1,7 @@
 model:
   endpoint: http://localhost:11434/v1
-  name: qwen3.5:9b
+  # qwen3.5:9b with a 16k context window, built from ollama/Modelfile
+  name: qwen3.5-9b-agent
   api_key: ollama          # Ollama ignores it, but OpenAI-compatible servers want one
   temperature: 0.2
   timeout_seconds: 120

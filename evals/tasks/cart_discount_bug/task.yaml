@@ -1,0 +1,7 @@
+id: cart_discount_bug
+prompt: |
+  Discounts in the shop are broken. A cart with a 2000 cent subtotal and a 10%
+  discount should total 1800 cents, but it doesn't. Find and fix the bug. The
+  code is split across cart.py and pricing.py, and apply_discount() should keep
+  working the way its docstring says.
+check: python -m pytest -q tests/test_hidden.py

@@ -1,0 +1,13 @@
+# Approval rules for eval runs. They replace the rules in config.yaml, and
+# the harness runs in rules mode with nobody watching, so anything these
+# rules don't allow is denied. The tools already keep file paths inside the
+# workspace, which is a fresh temp copy of the task's repo.
+rules:
+  - {tool: read_file, match: "*", action: allow}
+  - {tool: write_file, match: "*", action: allow}
+  - {tool: run_command, match: "pytest", action: allow}
+  - {tool: run_command, match: "pytest -q", action: allow}
+  - {tool: run_command, match: "python -m pytest", action: allow}
+  - {tool: run_command, match: "python -m pytest -q", action: allow}
+  - {tool: run_command, match: "ls", action: allow}
+  - {tool: run_command, match: "*", action: deny}

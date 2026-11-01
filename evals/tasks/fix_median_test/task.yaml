@@ -1,0 +1,5 @@
+id: fix_median_test
+prompt: |
+  The test suite has a failing test. Find out why and fix the bug in the code.
+  Don't change the tests.
+check: python -m pytest -q tests/test_hidden.py

@@ -1,0 +1,9 @@
+id: validate_signup
+prompt: |
+  create_user() in accounts.py accepts anything. Add input validation that
+  raises ValidationError (from errors.py) with a helpful message when:
+  - username is empty, longer than 20 characters, or contains anything other
+    than ASCII letters, digits and underscores
+  - age is not an int, or is below 13 or above 120
+  Valid input should keep working exactly as before.
+check: python -m pytest -q tests/test_hidden.py

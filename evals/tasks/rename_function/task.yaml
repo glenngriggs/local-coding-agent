@@ -1,0 +1,6 @@
+id: rename_function
+prompt: |
+  Rename the function proc_text to normalize_text everywhere in the textkit
+  package, including every place that calls or imports it and the tests. The
+  old name should not exist anymore. Behavior must not change.
+check: python -m pytest -q tests/test_hidden.py

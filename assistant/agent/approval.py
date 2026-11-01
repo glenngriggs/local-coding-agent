@@ -55,6 +55,18 @@ class Approver:
         self._log(call, decision)
         return decision
 
+    def allowed_commands(self) -> list[str]:
+        # The commands rules mode lets through without asking. The agent is
+        # told about them up front, since it otherwise finds out one denial
+        # at a time and three in a row end the run.
+        if self.mode != "rules":
+            return []
+        return [
+            rule.get("match", "*")
+            for rule in self.rules
+            if rule["tool"] == "run_command" and rule["action"] == "allow"
+        ]
+
     def _decide(self, call: ToolCall) -> Decision:
         if self.mode == "auto":
             return Decision("allow", "auto mode allows every call", by="auto")

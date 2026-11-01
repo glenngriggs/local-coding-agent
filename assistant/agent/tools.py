@@ -138,6 +138,10 @@ def write_file(workspace: Path, path: str, content: str) -> str:
     full = _resolve(workspace, path)
     if full.is_dir():
         raise ToolError(f"{path} is a directory")
+    # A small model stuck on a bug tends to resend the same file over and
+    # over, so say plainly when a write didn't change anything.
+    if full.is_file() and full.read_bytes() == content.encode():
+        return f"No change: {path} already has exactly this content. Try a different fix."
     full.parent.mkdir(parents=True, exist_ok=True)
     full.write_text(content)
     return f"Wrote {len(content)} characters to {path}"

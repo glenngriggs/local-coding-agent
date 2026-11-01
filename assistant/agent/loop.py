@@ -20,6 +20,10 @@ How to work:
 - Read the files you need before changing them. Don't guess what a file contains.
 - write_file replaces the whole file, so always send the complete new contents.
 - After changing code, run the tests with run_command to check your work: pytest -q
+- To check something the tests don't cover yet, add a test for it under tests/ and run
+  the tests again, instead of running one-off scripts or python -c.
+- Before you finish, go through every rule, example and edge case in the task and in the
+  docstrings of the code you changed, and make sure a passing test covers each one.
 - If a tool call is denied or fails, read the reason and try something different.
 - When the task is done, call finish with a short summary. Don't stop without calling finish.
 
@@ -48,7 +52,7 @@ def run_agent(
     workspace = workspace.resolve()
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": first_message(task, workspace)},
+        {"role": "user", "content": first_message(task, workspace, approver)},
     ]
     start = time.monotonic()
     steps = 0
@@ -131,7 +135,11 @@ def handle_call(
     decision = approver.decide(call)
     print_fn(f"{label} -> {decision.action} ({decision.reason})")
     if decision.action != "allow":
-        return f"Denied: {decision.reason}. Don't retry the same call; try another way.", False
+        message = f"Denied: {decision.reason}. Don't retry the same call; try another way."
+        note = commands_note(approver)
+        if call.name == "run_command" and note:
+            message += f" {note}"
+        return message, False
 
     result = tools.run_tool(call, workspace, config.command_timeout_seconds)
     if result.is_error:
@@ -146,9 +154,24 @@ def call_key(call: ToolCall) -> str:
     return call.name + call.arguments
 
 
-def first_message(task: str, workspace: Path) -> str:
+def first_message(task: str, workspace: Path, approver: Approver) -> str:
     files = "\n".join(tools.list_files(workspace)) or "(no files yet)"
-    return f"{task}\n\nFiles in the repository:\n{files}"
+    message = f"{task}\n\nFiles in the repository:\n{files}"
+    note = commands_note(approver)
+    if note:
+        message += f"\n\n{note}"
+    return message
+
+
+def commands_note(approver: Approver) -> str:
+    # Which commands will run, so the model checks its work with those
+    # instead of guessing at ones that get denied. Empty outside rules mode.
+    commands = approver.allowed_commands()
+    if not commands:
+        return ""
+    listed = ", ".join(commands)
+    others = "are denied" if approver.unattended else "need the user's approval"
+    return f"Commands you can run, exactly as written: {listed}. Other commands {others}."
 
 
 def finish_summary(call: ToolCall) -> str:

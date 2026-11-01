@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: python -m pytest -q
+      # CI has no GPU or Ollama, so it can't run the evals itself. It gates on
+      # the results committed in evals/results/latest.json instead, which get
+      # rerun locally with `python -m evals.run` whenever the agent changes.
+      # The last full run passed 23/30 (77%); 0.7 leaves room for one or two
+      # runs of noise between reruns.
+      - name: Eval gate
+        run: python -m evals.gate evals/results/latest.json --min-pass-rate 0.7

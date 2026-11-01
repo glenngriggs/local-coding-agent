@@ -131,3 +131,12 @@ def test_list_files_skips_hidden_folders_and_caches(tmp_path):
 def test_schemas_cover_all_four_tools():
     names = [schema["function"]["name"] for schema in tools.TOOL_SCHEMAS]
     assert names == ["read_file", "write_file", "run_command", "finish"]
+
+
+def test_writing_the_same_content_says_nothing_changed(tmp_path):
+    (tmp_path / "app.py").write_text("x = 1\n")
+    result = call(tmp_path, "write_file", {"path": "app.py", "content": "x = 1\n"})
+    assert not result.is_error
+    assert result.output.startswith("No change: app.py already has exactly this content")
+    changed = call(tmp_path, "write_file", {"path": "app.py", "content": "x = 2\n"})
+    assert changed.output == "Wrote 6 characters to app.py"

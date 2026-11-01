@@ -166,6 +166,44 @@ def test_denied_call_is_reported_back(tmp_path):
     assert any("-> deny (blocked by rule" in line for line in printed)
 
 
+def test_first_message_lists_the_allowed_commands(tmp_path):
+    rules = [
+        {"tool": "run_command", "match": "pytest -q", "action": "allow"},
+        {"tool": "run_command", "match": "ls", "action": "allow"},
+    ]
+    approver = make_approver(tmp_path, "rules", rules, unattended=True)
+    _, client, _ = run(tmp_path, [finish()], approver)
+
+    first = client.calls[0]["messages"][1]["content"]
+    assert first.startswith("do the task")
+    assert "Commands you can run, exactly as written: pytest -q, ls. Other commands are denied." in first
+
+
+def test_attended_note_says_other_commands_need_approval(tmp_path):
+    rules = [{"tool": "run_command", "match": "pytest -q", "action": "allow"}]
+    _, client, _ = run(tmp_path, [finish()], make_approver(tmp_path, "rules", rules))
+    assert "Other commands need the user's approval." in client.calls[0]["messages"][1]["content"]
+
+
+def test_no_command_note_in_auto_mode(tmp_path):
+    _, client, _ = run(tmp_path, [finish()])
+    assert "Commands you can run" not in client.calls[0]["messages"][1]["content"]
+
+
+def test_denied_command_repeats_the_allowed_commands(tmp_path):
+    rules = [
+        {"tool": "run_command", "match": "pytest -q", "action": "allow"},
+        {"tool": "run_command", "match": "*", "action": "deny"},
+    ]
+    approver = make_approver(tmp_path, "rules", rules, unattended=True)
+    python_c = reply(tool_calls=[tool_call("run_command", {"command": "python -c 1"})])
+    result, _, _ = run(tmp_path, [python_c, finish()], approver)
+
+    message = tool_messages(result)[0]["content"]
+    assert message.startswith("Denied: blocked by rule run_command '*' -> deny")
+    assert message.endswith("exactly as written: pytest -q. Other commands are denied.")
+
+
 def test_unattended_denied_write_leaves_files_alone(tmp_path):
     rules = [{"tool": "write_file", "match": "*", "action": "ask"}]
     approver = make_approver(tmp_path, "rules", rules, unattended=True)

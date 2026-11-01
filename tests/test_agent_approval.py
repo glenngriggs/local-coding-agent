@@ -155,3 +155,20 @@ def test_log_appends_across_approvers(tmp_path):
     make_approver(tmp_path, "auto").decide(command("ls"))
     make_approver(tmp_path, "auto").decide(command("ls"))
     assert len(read_log(tmp_path)) == 2
+
+
+def test_allowed_commands_lists_command_allow_rules(tmp_path):
+    rules = [
+        {"tool": "run_command", "match": "*curl *", "action": "deny"},
+        {"tool": "read_file", "match": "*", "action": "allow"},
+        {"tool": "run_command", "match": "pytest -q", "action": "allow"},
+        {"tool": "run_command", "match": "ls", "action": "allow"},
+        {"tool": "run_command", "match": "make *", "action": "ask"},
+    ]
+    assert make_approver(tmp_path, "rules", rules).allowed_commands() == ["pytest -q", "ls"]
+
+
+def test_allowed_commands_is_empty_outside_rules_mode(tmp_path):
+    rules = [{"tool": "run_command", "match": "pytest -q", "action": "allow"}]
+    assert make_approver(tmp_path, "auto", rules).allowed_commands() == []
+    assert make_approver(tmp_path, "ask", rules).allowed_commands() == []

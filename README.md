@@ -2,7 +2,7 @@
 
 AI coding assistant written in Python that runs on a self-hosted Qwen 3.5 9B model served through Ollama. It started as a pair programmer in the terminal and was then turned into an autonomous agent that can read files, write files, and run commands on its own, with an approval layer, a permission policy, evals, and long-term memory.
 
-The design was written before the code: requirements, component, sequence, and lifecycle diagrams are in [docs/spec/](docs/spec/).
+More detail on the design, including the requirements and the component, sequence, and lifecycle diagrams, is in [docs/spec/](docs/spec/).
 
 ## Overview
 

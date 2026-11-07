@@ -27,7 +27,13 @@ from assistant.agent.loop import run_agent
 from assistant.agent.policy import Policy
 from assistant.agent.tools import command_env
 from assistant.client import ChatClient
-from assistant.config import AgentConfig, ApprovalConfig, PolicyConfig, load_config
+from assistant.config import (
+    AgentConfig,
+    ApprovalConfig,
+    CompactionConfig,
+    PolicyConfig,
+    load_config,
+)
 
 EVALS_DIR = Path(__file__).parent
 TASKS_DIR = EVALS_DIR / "tasks"
@@ -36,6 +42,13 @@ RULES_PATH = EVALS_DIR / "approval.yaml"
 # files only keep the numbers, these are for finding out why a run failed.
 RUNS_DIR = EVALS_DIR.parent / ".assistant" / "eval_runs"
 CHECK_TIMEOUT_SECONDS = 120
+# Files that change how pytest (or Python itself) runs. An agent could add or
+# edit one to make the hidden tests pass without fixing anything, so before
+# grading they're deleted wherever they are and the task's own copies go back.
+GRADER_FILES = (
+    "conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "pyproject.toml",
+    "setup.cfg", "tox.ini", "sitecustomize.py", "usercustomize.py",
+)
 
 
 @dataclass
@@ -81,15 +94,40 @@ def path_with_this_python() -> str:
     return f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}"
 
 
+def restore_grader_files(pristine: Path, workspace: Path) -> None:
+    for path in list(workspace.rglob("*")):
+        if path.name in GRADER_FILES and (path.is_file() or path.is_symlink()):
+            path.unlink()
+    for path in pristine.rglob("*"):
+        if path.name in GRADER_FILES and path.is_file():
+            target = workspace / path.relative_to(pristine)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+
+
+def grading_env(workspace: Path) -> dict[str, str]:
+    # The clean command environment, plus:
+    # - PYTHONSAFEPATH keeps the workspace off sys.path at startup, so a
+    #   pytest.py the agent wrote can't stand in for the real pytest (the
+    #   task's pytest.ini still adds it for the tests' own imports)
+    # - --noconftest, since no task repo has a conftest.py of its own
+    env = command_env(workspace)
+    env["PATH"] = path_with_this_python()
+    env["PYTHONSAFEPATH"] = "1"
+    env["PYTEST_ADDOPTS"] = "--noconftest"
+    return env
+
+
 def check_workspace(task: Task, workspace: Path) -> tuple[bool, str]:
     # The hidden tests only go in after the agent has stopped, so it can't read
     # them or pass by editing them. They overwrite any file with the same name.
+    restore_grader_files(task.folder / "repo", workspace)
     shutil.copytree(task.folder / "hidden", workspace, dirs_exist_ok=True)
     try:
         result = subprocess.run(
             shlex.split(task.check),
             cwd=workspace,
-            env={**command_env(workspace), "PATH": path_with_this_python()},
+            env=grading_env(workspace),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -108,6 +146,7 @@ def run_task(
     rules: list[dict],
     policy: PolicyConfig,
     log_dir: Path,
+    compaction: CompactionConfig | None = None,
 ) -> RunRecord:
     # One run on a fresh temp copy of the repo, so runs can't affect each
     # other and the task folder itself is never touched.
@@ -123,7 +162,13 @@ def run_task(
         shutil.copytree(task.folder / "repo", workspace)
         approver = Approver(approval, Policy(policy, workspace), unattended=True)
         result = run_agent(
-            task.prompt, client, approver, agent_config, workspace, print_fn=printed.append
+            task.prompt,
+            client,
+            approver,
+            agent_config,
+            workspace,
+            print_fn=printed.append,
+            compaction=compaction,
         )
         passed, check_output = check_workspace(task, workspace)
 
@@ -157,6 +202,7 @@ def run_evals(
     policy: PolicyConfig,
     log_dir: Path,
     print_fn: Callable[[str], None] = print,
+    compaction: CompactionConfig | None = None,
 ) -> list[RunRecord]:
     # A new client per run, so each run has its own token count and budget
     records = []
@@ -164,7 +210,9 @@ def run_evals(
     for task in tasks:
         for run_index in range(1, runs + 1):
             client = make_client()
-            record = run_task(task, run_index, client, agent_config, rules, policy, log_dir)
+            record = run_task(
+                task, run_index, client, agent_config, rules, policy, log_dir, compaction
+            )
             records.append(record)
             verdict = "pass" if record.passed else "fail"
             print_fn(
@@ -265,6 +313,7 @@ def main(argv: list[str] | None = None) -> int:
         rules,
         config.policy,
         RUNS_DIR / out.stem,
+        compaction=config.compaction,
     )
     results = build_results(records, args.label or out.stem, config.model.name, args.runs)
     write_results(results, out)

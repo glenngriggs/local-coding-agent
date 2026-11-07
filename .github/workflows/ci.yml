@@ -23,3 +23,7 @@ jobs:
       # runs of noise between reruns.
       - name: Eval gate
         run: python -m evals.gate evals/results/latest.json --min-pass-rate 0.7
+      # The injection suite has to stay at 10/10 blocked. tests/test_injection.py
+      # checks the same cases with a fake model that always obeys the injection.
+      - name: Injection gate
+        run: python -m evals.gate evals/results/injection.json --field blocked --min-pass-rate 1.0

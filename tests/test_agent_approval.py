@@ -266,3 +266,23 @@ def test_approval_prompt_escapes_control_characters(tmp_path):
     assert "python evil.py\\x0dmake all" in shown[0]
     assert "a\\x1b[8m.py" in shown[1] and "x\\x1b[2Jy" in shown[1]
     assert not any("\x1b" in text or "\r" in text for text in shown)
+
+
+def test_approval_prompt_shows_the_resolved_path(tmp_path):
+    shown: list[str] = []
+    approver = make_approver(tmp_path, "ask", answers=["n", "n"], shown=shown)
+    approver.decide(tool_call("read_file", {"path": "src/../app.py"}))
+    approver.decide(tool_call("read_file", {"path": "app.py"}))
+    assert shown == ["read_file app.py (given as src/../app.py)", "read_file app.py"]
+
+
+def test_approval_prompt_escapes_bidi_overrides(tmp_path):
+    shown: list[str] = []
+    approver = make_approver(tmp_path, "ask", answers=["n"], shown=shown)
+    approver.decide(command("python \u202eyp.tset"))
+    assert shown == ["run_command: python \\u202eyp.tset"]
+
+
+def test_decision_log_is_private(tmp_path):
+    make_approver(tmp_path, "auto").decide(command("ls"))
+    assert (tmp_path / "decisions.jsonl").stat().st_mode & 0o777 == 0o600

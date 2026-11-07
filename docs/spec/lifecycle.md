@@ -58,7 +58,8 @@ there is nothing to approve.
 ## Session
 
 A session holds the messages of one agent run. It is saved after every step so a crash or a stop
-condition doesn't lose work, and it can be resumed later with more steps or a follow-up task.
+condition doesn't lose work, and a session that didn't finish can be resumed later with a fresh
+step budget. Steps and tokens add up across resumes.
 
 ```mermaid
 stateDiagram-v2
@@ -69,7 +70,7 @@ stateDiagram-v2
     Compacted --> Active: summary replaces old turns
     Active --> Saved: after each step / on stop
     Saved --> Active: next step
-    Saved --> Resumed: sessions resume <id>
+    Saved --> Resumed: run --resume <id>
     Resumed --> Active
     Saved --> [*]
 ```

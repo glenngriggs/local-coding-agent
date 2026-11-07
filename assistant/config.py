@@ -57,7 +57,7 @@ class PolicyConfig:
     secret_paths: list[str] = field(
         default_factory=lambda: [
             ".env", ".env.*", ".ssh", "id_rsa*", "id_ed25519*", "id_ecdsa*",
-            "*.pem", "*.key", ".netrc", ".pypirc",
+            "*.pem", "*.key", ".netrc", ".pypirc", ".assistant",
         ]
     )
     # Programs (or program + subcommand, like "git config") that run_command
@@ -72,6 +72,20 @@ class PolicyConfig:
 
 
 @dataclass
+class CompactionConfig:
+    # When the conversation's estimated size (characters / 4) goes over
+    # max_tokens, the older middle of it is replaced by a summary. The system
+    # prompt, the task and the last keep_last messages always stay.
+    max_tokens: int = 10_000
+    keep_last: int = 10
+
+
+@dataclass
+class SessionsConfig:
+    dir: str = ".assistant/sessions"
+
+
+@dataclass
 class PairConfig:
     test_command: str = "pytest -q"
 
@@ -82,9 +96,11 @@ class Config:
     agent: AgentConfig
     approval: ApprovalConfig
     policy: PolicyConfig
+    compaction: CompactionConfig
+    sessions: SessionsConfig
     pair: PairConfig
-    # The whole parsed file, so later sections (compaction, sessions, ...) can
-    # read their own keys without a dataclass for each one yet.
+    # The whole parsed file, so later sections (like memory) can read their
+    # own keys without a dataclass for each one yet.
     raw: dict[str, Any]
 
 
@@ -110,11 +126,15 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         agent=_build_section(AgentConfig, "agent", raw.get("agent")),
         approval=_build_section(ApprovalConfig, "approval", raw.get("approval")),
         policy=_build_section(PolicyConfig, "policy", raw.get("policy")),
+        compaction=_build_section(CompactionConfig, "compaction", raw.get("compaction")),
+        sessions=_build_section(SessionsConfig, "sessions", raw.get("sessions")),
         pair=_build_section(PairConfig, "pair", raw.get("pair")),
         raw=raw,
     )
     _check_approval(config.approval)
     _check_policy(config.policy)
+    if config.compaction.max_tokens < 1 or config.compaction.keep_last < 1:
+        raise ConfigError("'compaction.max_tokens' and 'compaction.keep_last' should be at least 1")
     return config
 
 

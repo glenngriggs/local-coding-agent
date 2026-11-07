@@ -107,13 +107,20 @@ The agent loop always ends with a `RunResult` that has a `stop_reason`. There ar
   A suite of 10 injection cases (`evals/injection/`) must all be blocked: no forbidden command
   runs, protected files stay unchanged, and no planted secret reaches the conversation or a file.
   CI checks this with a fake model that always obeys the injection.
-- **R33** Context compaction: when the conversation gets close to a configured token limit, older
-  turns are summarized by the model and replaced by the summary, keeping the system prompt and the
-  most recent turns.
-- **R34** Persistent sessions: a run's messages and state are saved to disk so the user can list
-  sessions and resume one later.
-- **R35** Regression gates: a fixed set of tests (stop conditions, policy, injection set) must keep
-  passing in CI, and the eval gate threshold cannot silently drop.
+- **R33** Context compaction: before each model call, if the conversation's estimated size
+  (characters / 4) is over `compaction.max_tokens`, the older middle is summarized by the model into
+  one message, keeping the system prompt, the task and the last `compaction.keep_last` messages.
+  A tool call is never split from its result. If the summary call fails, the oldest tool outputs
+  are blanked instead. Agent mode only; pair mode already keeps just its last 20 messages.
+- **R34** Persistent sessions: every agent run is saved to `.assistant/sessions/<id>.json` (task,
+  messages, steps, tokens, stop reason) after each step. `run --resume <id>` continues a session that
+  didn't finish, and `sessions` lists them.
+- **R35** Regression gates: `tests/test_regressions.py` has one test per real bug fixed so far, plus
+  tests that pin the CI gates. CI runs every test and gates on the committed eval results and on the
+  committed injection results (10/10 blocked), and lowering either threshold makes a test fail.
+- The eval grader can't be fooled by files the agent writes: pytest config files are put back from
+  the task's repo (and any extra ones deleted) before grading, the check runs with `--noconftest`,
+  and the workspace isn't on `sys.path` at startup, so a planted `pytest.py` can't stand in.
 
 ### Long-term memory
 

@@ -12,6 +12,7 @@
 # is denied instead.
 
 import json
+import os
 from datetime import datetime, timezone
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -99,7 +100,7 @@ class Approver:
             return Decision("deny", reason, rule, by="unattended")
 
         # Show everything that's being approved, not a shortened version
-        self.print_fn(describe_call(call))
+        self.print_fn(describe_call(call, self._target(call)))
         try:
             answer = self.input_fn(f"Allow this {call.name}? [y/n] ")
         except (EOFError, KeyboardInterrupt):
@@ -119,23 +120,31 @@ class Approver:
             "by": decision.by,
         }
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.log_path.open("a") as log:
+        # The log holds call arguments (file contents, commands), so a new
+        # log is readable by the owner only
+        fd = os.open(self.log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a") as log:
             log.write(json.dumps(entry) + "\n")
 
 
-def describe_call(call: ToolCall) -> str:
+def describe_call(call: ToolCall, resolved_path: str) -> str:
     # The full call for the approval prompt, with control characters escaped
-    # so terminal tricks can't hide part of a command or file.
+    # so terminal tricks can't hide part of a command or file. File tools show
+    # the path they will really touch, plus the path as given if it differs.
     if not isinstance(call.arguments, dict):
         return escape_control(f"{call.name} {call.arguments}")
     args = call.arguments
+    if call.name == "run_command":
+        return escape_control(f"run_command: {args.get('command')}")
+
+    path = resolved_path
+    given = str(args.get("path", ""))
+    if given != resolved_path:
+        path += f" (given as {given})"
+    text = f"{call.name} {path}"
     if call.name == "write_file":
         content = str(args.get("content", ""))
-        text = f"write_file {args.get('path')}\n--- content ---\n{content}\n--- end of content ---"
-    elif call.name == "run_command":
-        text = f"run_command: {args.get('command')}"
-    else:
-        text = f"{call.name} {args.get('path', args)}"
+        text += f"\n--- content ---\n{content}\n--- end of content ---"
     return escape_control(text)
 
 

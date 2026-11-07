@@ -21,6 +21,18 @@ def test_escape_shows_control_characters():
     assert escape_control("x\x9by") == "x\\x9by"
 
 
+def test_escape_shows_invisible_unicode():
+    # U+202E flips the rest of the line, so "evil.py" could be shown as "yp.live"
+    assert escape_control("run \u202eyp.live") == "run \\u202eyp.live"
+    assert escape_control("pyt\u200best") == "pyt\\u200best"  # zero-width space
+    assert escape_control("a\u2028b\u2029c") == "a\\u2028b\\u2029c"
+    assert escape_control("tag\U000e0041") == "tag\\U000e0041"  # outside the BMP
+
+
+def test_escape_keeps_ordinary_unicode():
+    assert escape_control("naïve café, 日本語, ü") == "naïve café, 日本語, ü"
+
+
 def test_escape_is_safe_to_apply_twice():
     once = escape_control("a\x1bb")
     assert escape_control(once) == once

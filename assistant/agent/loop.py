@@ -1,17 +1,19 @@
 # The agent loop: send the conversation to the model, run each tool call it
 # asks for through approval and then the tool, feed the results back, and
-# repeat until one of the six stop conditions fires.
+# repeat until one of the six stop conditions fires. Long conversations get
+# compacted before a model call, and on_step lets the caller save a session.
 
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
 from assistant.agent import tools
 from assistant.agent.approval import Approver
+from assistant.agent.compaction import compact, estimate_tokens, needs_compaction
 from assistant.client import BudgetExceeded, ChatClient, ClientError, ToolCall
-from assistant.config import AgentConfig
+from assistant.config import AgentConfig, CompactionConfig
 from assistant.safe_text import escape_control, mark_untrusted
 
 SYSTEM_PROMPT = """You are a coding agent working inside a code repository.
@@ -42,13 +44,18 @@ All paths are relative to the repository root."""
 
 @dataclass
 class RunResult:
-    stop_reason: str  # finished, max_steps, budget, timeout, repeated_call, too_many_errors
+    # finished, max_steps, budget, timeout, repeated_call, too_many_errors,
+    # or "running" for the snapshots passed to on_step between steps
+    stop_reason: str
     steps: int
     total_tokens: int
     cost: float
     elapsed_seconds: float
     summary: str
-    messages: list[dict]
+    messages: list[dict]  # the conversation as last sent, after any compaction
+    # Every message from the start, model replies and tool results included,
+    # never compacted. Checks that look for leaks scan this one.
+    full_transcript: list[dict] = field(default_factory=list)
 
 
 def run_agent(
@@ -58,6 +65,9 @@ def run_agent(
     config: AgentConfig,
     workspace: Path,
     print_fn: Callable[[str], None] = print,
+    compaction: CompactionConfig | None = None,  # None turns compaction off
+    history: list[dict] | None = None,  # continue this conversation instead of starting over
+    on_step: Callable[[RunResult], None] | None = None,  # called after every step and at the end
 ) -> RunResult:
     workspace = workspace.resolve()
 
@@ -65,17 +75,21 @@ def run_agent(
         # Model output can hold terminal escape codes, so escape all we print
         print_fn(escape_control(text))
 
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": first_message(task, workspace, approver)},
-    ]
+    if history:
+        messages = list(history)
+    else:
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": first_message(task, workspace, approver)},
+        ]
+    transcript = list(messages)  # only ever appended to
     start = time.monotonic()
     steps = 0
     errors = 0  # tool errors, denials and client errors in a row
     last_call = None
     repeats = 0  # how many times in a row last_call has been made
 
-    def stop(reason: str, summary: str = "") -> RunResult:
+    def snapshot(reason: str, summary: str = "") -> RunResult:
         return RunResult(
             stop_reason=reason,
             steps=steps,
@@ -84,15 +98,31 @@ def run_agent(
             elapsed_seconds=time.monotonic() - start,
             summary=summary,
             messages=messages,
+            full_transcript=transcript,
         )
 
+    def stop(reason: str, summary: str = "") -> RunResult:
+        result = snapshot(reason, summary)
+        if on_step:
+            on_step(result)
+        return result
+
     while True:
-        # One step is one model call plus the tool calls in its reply
+        # One step is one model call plus the tool calls in its reply. The
+        # step that just ended is handed to on_step before the next starts.
+        if steps and on_step:
+            on_step(snapshot("running"))
         if time.monotonic() - start > config.max_seconds:
             return stop("timeout", f"ran out of time after {config.max_seconds:g}s")
         if steps >= config.max_steps:
             return stop("max_steps", f"hit the limit of {config.max_steps} steps")
         steps += 1
+
+        if compaction and needs_compaction(messages, compaction):
+            before = estimate_tokens(messages)
+            messages, note = compact(messages, client, compaction)
+            after = estimate_tokens(messages)
+            show(f"[{steps}] compacted the conversation: {note} (~{before} -> ~{after} tokens)")
 
         try:
             reply = client.chat(messages, tools=tools.TOOL_SCHEMAS)
@@ -107,6 +137,7 @@ def run_agent(
             continue
 
         messages.append(reply.message)
+        transcript.append(reply.message)
         if not reply.tool_calls:
             # A plain reply means the model thinks it's done
             return stop("finished", reply.content)
@@ -125,7 +156,9 @@ def run_agent(
                 return stop("repeated_call", f"{call.name} called {repeats} times in a row")
 
             output, ok = handle_call(call, approver, config, workspace, steps, show)
-            messages.append({"role": "tool", "tool_call_id": call.id, "content": output})
+            result_message = {"role": "tool", "tool_call_id": call.id, "content": output}
+            messages.append(result_message)
+            transcript.append(result_message)
             errors = 0 if ok else errors + 1
             if errors >= config.max_consecutive_errors:
                 return stop("too_many_errors", f"{errors} failed or denied tool calls in a row")

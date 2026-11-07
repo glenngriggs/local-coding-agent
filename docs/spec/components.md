@@ -58,9 +58,9 @@ config, builds the client, and hands off to the right mode. No logic of its own 
 
 ## Config
 
-Reads `config.yaml` into small dataclasses (`model`, `agent`, `approval`) and checks required fields
-so a typo fails at startup with a clear message. Sections added later (`policy`, `compaction`,
-`sessions`, `memory`) are read from the raw dict kept on the config.
+Reads `config.yaml` into small dataclasses (`model`, `agent`, `approval`, `policy`, `compaction`,
+`sessions`, `pair`) and checks them so a typo fails at startup with a clear message. Later
+sections (`memory`) are read from the raw dict kept on the config.
 
 ## Chat client
 
@@ -89,8 +89,10 @@ the wire.
 - **Policy** is a hard deny list for paths and commands, checked by the approver before anything
   else in every mode. Nothing can override a policy deny. It also gives the approver the resolved,
   root-relative path that path rules are matched against.
-- **Compaction** summarizes older turns when the conversation gets too long.
-- **Sessions** saves and loads a run's messages and state as JSON under `.assistant/sessions/`.
+- **Compaction** summarizes the older middle of the conversation when its estimated size goes over
+  the limit, and falls back to blanking old tool outputs if the summary call fails.
+- **Sessions** saves a run's messages and state as JSON under `.assistant/sessions/` after every
+  step, lists them, and builds the conversation to continue from on `--resume`.
 
 ## Safe text
 

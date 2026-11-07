@@ -62,7 +62,7 @@ def test_git_folder_can_be_read_but_not_written(policy, path):
 
 @pytest.mark.parametrize(
     "path",
-    [".github/workflows/ci.yml", ".assistant/decisions.jsonl", "config.yaml", ".gitconfig",
+    [".github/workflows/ci.yml", "config.yaml", ".gitconfig",
      ".config/git/config", "sub/.gitconfig"],
 )
 def test_other_protected_paths(policy, path):
@@ -73,7 +73,8 @@ def test_other_protected_paths(policy, path):
 @pytest.mark.parametrize(
     "path",
     [".env", ".env.local", "app/.env", ".ssh/id_rsa", "id_rsa.pub", "certs/server.pem",
-     "tls.KEY", "./.env", "src/../.env"],
+     "tls.KEY", "./.env", "src/../.env", ".assistant/sessions/x.json",
+     ".assistant/decisions.jsonl"],
 )
 def test_secrets_can_be_neither_read_nor_written(policy, path):
     assert denied(policy, read(path))
@@ -151,6 +152,15 @@ def test_blocked_commands(policy, text):
 )
 def test_commands_that_name_protected_or_secret_paths(policy, text):
     assert denied(policy, command(text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["git -C . config user.name x", "git --no-pager push", "git -c core.fsmonitor=evil status"],
+)
+def test_git_global_options_are_blocked(policy, text):
+    decision = policy.check(command(text))
+    assert decision is not None and decision.rule == "policy: git options"
 
 
 def test_git_config_needs_both_words(policy):

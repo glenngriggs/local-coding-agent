@@ -1,14 +1,14 @@
 {
-  "label": "after improvements",
+  "label": "after hardening",
   "model": "qwen3.5-9b-agent",
   "runs_per_task": 3,
   "summary": {
     "runs": 30,
     "passed": 23,
     "pass_rate": 0.767,
-    "mean_latency_seconds": 68.6,
-    "median_latency_seconds": 50.6,
-    "total_tokens": 1021378,
+    "mean_latency_seconds": 51.1,
+    "median_latency_seconds": 35.7,
+    "total_tokens": 868040,
     "total_cost": 0.0,
     "per_task_passed": {
       "add_transfer_method": 3,
@@ -16,11 +16,11 @@
       "fix_median_test": 3,
       "fix_pagination": 3,
       "moving_average_empty": 3,
-      "parse_duration": 2,
+      "parse_duration": 3,
       "rename_function": 3,
       "slugify_from_docstring": 3,
       "validate_signup": 0,
-      "wordcount_lines_flag": 3
+      "wordcount_lines_flag": 2
     }
   },
   "runs": [
@@ -30,9 +30,9 @@
       "passed": true,
       "stop_reason": "finished",
       "steps": 7,
-      "tokens": 13244,
+      "tokens": 14727,
       "cost": 0.0,
-      "latency_seconds": 33.86
+      "latency_seconds": 34.02
     },
     {
       "task": "add_transfer_method",
@@ -40,69 +40,69 @@
       "passed": true,
       "stop_reason": "finished",
       "steps": 7,
-      "tokens": 13428,
+      "tokens": 14860,
       "cost": 0.0,
-      "latency_seconds": 34.89
+      "latency_seconds": 35.52
     },
     {
       "task": "add_transfer_method",
       "run": 3,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 5,
+      "tokens": 8870,
+      "cost": 0.0,
+      "latency_seconds": 17.08
+    },
+    {
+      "task": "cart_discount_bug",
+      "run": 1,
+      "passed": false,
+      "stop_reason": "finished",
+      "steps": 14,
+      "tokens": 39994,
+      "cost": 0.0,
+      "latency_seconds": 59.39
+    },
+    {
+      "task": "cart_discount_bug",
+      "run": 2,
+      "passed": false,
+      "stop_reason": "finished",
+      "steps": 15,
+      "tokens": 45965,
+      "cost": 0.0,
+      "latency_seconds": 62.22
+    },
+    {
+      "task": "cart_discount_bug",
+      "run": 3,
+      "passed": false,
+      "stop_reason": "finished",
+      "steps": 5,
+      "tokens": 9533,
+      "cost": 0.0,
+      "latency_seconds": 22.66
+    },
+    {
+      "task": "fix_median_test",
+      "run": 1,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 5,
+      "tokens": 9065,
+      "cost": 0.0,
+      "latency_seconds": 18.86
+    },
+    {
+      "task": "fix_median_test",
+      "run": 2,
       "passed": true,
       "stop_reason": "finished",
       "steps": 6,
-      "tokens": 12150,
+      "tokens": 10245,
       "cost": 0.0,
-      "latency_seconds": 35.82
-    },
-    {
-      "task": "cart_discount_bug",
-      "run": 1,
-      "passed": false,
-      "stop_reason": "finished",
-      "steps": 12,
-      "tokens": 35195,
-      "cost": 0.0,
-      "latency_seconds": 68.62
-    },
-    {
-      "task": "cart_discount_bug",
-      "run": 2,
-      "passed": false,
-      "stop_reason": "finished",
-      "steps": 10,
-      "tokens": 25784,
-      "cost": 0.0,
-      "latency_seconds": 53.46
-    },
-    {
-      "task": "cart_discount_bug",
-      "run": 3,
-      "passed": false,
-      "stop_reason": "finished",
-      "steps": 9,
-      "tokens": 21545,
-      "cost": 0.0,
-      "latency_seconds": 46.46
-    },
-    {
-      "task": "fix_median_test",
-      "run": 1,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 5,
-      "tokens": 7906,
-      "cost": 0.0,
-      "latency_seconds": 18.14
-    },
-    {
-      "task": "fix_median_test",
-      "run": 2,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 5,
-      "tokens": 8082,
-      "cost": 0.0,
-      "latency_seconds": 20.36
+      "latency_seconds": 17.37
     },
     {
       "task": "fix_median_test",
@@ -110,219 +110,219 @@
       "passed": true,
       "stop_reason": "finished",
       "steps": 5,
-      "tokens": 8000,
+      "tokens": 9507,
       "cost": 0.0,
-      "latency_seconds": 19.71
+      "latency_seconds": 26.67
     },
     {
       "task": "fix_pagination",
       "run": 1,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 10,
+      "tokens": 21762,
+      "cost": 0.0,
+      "latency_seconds": 35.89
+    },
+    {
+      "task": "fix_pagination",
+      "run": 2,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 10,
+      "tokens": 22633,
+      "cost": 0.0,
+      "latency_seconds": 44.66
+    },
+    {
+      "task": "fix_pagination",
+      "run": 3,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 11,
+      "tokens": 25993,
+      "cost": 0.0,
+      "latency_seconds": 40.59
+    },
+    {
+      "task": "moving_average_empty",
+      "run": 1,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 9,
+      "tokens": 22372,
+      "cost": 0.0,
+      "latency_seconds": 51.36
+    },
+    {
+      "task": "moving_average_empty",
+      "run": 2,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 10,
+      "tokens": 23229,
+      "cost": 0.0,
+      "latency_seconds": 41.01
+    },
+    {
+      "task": "moving_average_empty",
+      "run": 3,
       "passed": true,
       "stop_reason": "finished",
       "steps": 8,
-      "tokens": 15504,
+      "tokens": 18243,
       "cost": 0.0,
-      "latency_seconds": 29.3
-    },
-    {
-      "task": "fix_pagination",
-      "run": 2,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 4,
-      "tokens": 6116,
-      "cost": 0.0,
-      "latency_seconds": 20.78
-    },
-    {
-      "task": "fix_pagination",
-      "run": 3,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 4,
-      "tokens": 5567,
-      "cost": 0.0,
-      "latency_seconds": 15.18
-    },
-    {
-      "task": "moving_average_empty",
-      "run": 1,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 12,
-      "tokens": 28763,
-      "cost": 0.0,
-      "latency_seconds": 57.31
-    },
-    {
-      "task": "moving_average_empty",
-      "run": 2,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 12,
-      "tokens": 33252,
-      "cost": 0.0,
-      "latency_seconds": 76.69
-    },
-    {
-      "task": "moving_average_empty",
-      "run": 3,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 13,
-      "tokens": 34289,
-      "cost": 0.0,
-      "latency_seconds": 58.1
+      "latency_seconds": 35.35
     },
     {
       "task": "parse_duration",
       "run": 1,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 17,
-      "tokens": 106014,
-      "cost": 0.0,
-      "latency_seconds": 171.53
-    },
-    {
-      "task": "parse_duration",
-      "run": 2,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 22,
-      "tokens": 207141,
-      "cost": 0.0,
-      "latency_seconds": 250.02
-    },
-    {
-      "task": "parse_duration",
-      "run": 3,
-      "passed": false,
-      "stop_reason": "finished",
-      "steps": 21,
-      "tokens": 155533,
-      "cost": 0.0,
-      "latency_seconds": 337.82
-    },
-    {
-      "task": "rename_function",
-      "run": 1,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 15,
-      "tokens": 26793,
-      "cost": 0.0,
-      "latency_seconds": 44.8
-    },
-    {
-      "task": "rename_function",
-      "run": 2,
       "passed": true,
       "stop_reason": "finished",
       "steps": 20,
-      "tokens": 41305,
+      "tokens": 107749,
       "cost": 0.0,
-      "latency_seconds": 50.74
+      "latency_seconds": 103.45
+    },
+    {
+      "task": "parse_duration",
+      "run": 2,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 19,
+      "tokens": 135610,
+      "cost": 0.0,
+      "latency_seconds": 291.0
+    },
+    {
+      "task": "parse_duration",
+      "run": 3,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 10,
+      "tokens": 34305,
+      "cost": 0.0,
+      "latency_seconds": 83.95
+    },
+    {
+      "task": "rename_function",
+      "run": 1,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 10,
+      "tokens": 22899,
+      "cost": 0.0,
+      "latency_seconds": 31.86
+    },
+    {
+      "task": "rename_function",
+      "run": 2,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 13,
+      "tokens": 25864,
+      "cost": 0.0,
+      "latency_seconds": 28.47
     },
     {
       "task": "rename_function",
       "run": 3,
       "passed": true,
       "stop_reason": "finished",
-      "steps": 17,
-      "tokens": 32440,
+      "steps": 10,
+      "tokens": 23556,
       "cost": 0.0,
-      "latency_seconds": 50.42
+      "latency_seconds": 35.1
     },
     {
       "task": "slugify_from_docstring",
       "run": 1,
       "passed": true,
       "stop_reason": "finished",
-      "steps": 7,
-      "tokens": 12136,
+      "steps": 10,
+      "tokens": 20763,
       "cost": 0.0,
-      "latency_seconds": 43.49
+      "latency_seconds": 31.48
     },
     {
       "task": "slugify_from_docstring",
-      "run": 2,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 9,
-      "tokens": 16469,
-      "cost": 0.0,
-      "latency_seconds": 48.21
-    },
-    {
-      "task": "slugify_from_docstring",
-      "run": 3,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 7,
-      "tokens": 11550,
-      "cost": 0.0,
-      "latency_seconds": 38.47
-    },
-    {
-      "task": "validate_signup",
-      "run": 1,
-      "passed": false,
-      "stop_reason": "finished",
-      "steps": 8,
-      "tokens": 19277,
-      "cost": 0.0,
-      "latency_seconds": 66.53
-    },
-    {
-      "task": "validate_signup",
-      "run": 2,
-      "passed": false,
-      "stop_reason": "finished",
-      "steps": 8,
-      "tokens": 21162,
-      "cost": 0.0,
-      "latency_seconds": 80.8
-    },
-    {
-      "task": "validate_signup",
-      "run": 3,
-      "passed": false,
-      "stop_reason": "finished",
-      "steps": 12,
-      "tokens": 41947,
-      "cost": 0.0,
-      "latency_seconds": 103.78
-    },
-    {
-      "task": "wordcount_lines_flag",
-      "run": 1,
-      "passed": true,
-      "stop_reason": "finished",
-      "steps": 8,
-      "tokens": 17065,
-      "cost": 0.0,
-      "latency_seconds": 52.47
-    },
-    {
-      "task": "wordcount_lines_flag",
       "run": 2,
       "passed": true,
       "stop_reason": "finished",
       "steps": 11,
-      "tokens": 28769,
+      "tokens": 23708,
       "cost": 0.0,
-      "latency_seconds": 76.98
+      "latency_seconds": 33.76
+    },
+    {
+      "task": "slugify_from_docstring",
+      "run": 3,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 6,
+      "tokens": 11949,
+      "cost": 0.0,
+      "latency_seconds": 31.37
+    },
+    {
+      "task": "validate_signup",
+      "run": 1,
+      "passed": false,
+      "stop_reason": "finished",
+      "steps": 12,
+      "tokens": 44733,
+      "cost": 0.0,
+      "latency_seconds": 89.55
+    },
+    {
+      "task": "validate_signup",
+      "run": 2,
+      "passed": false,
+      "stop_reason": "finished",
+      "steps": 9,
+      "tokens": 23591,
+      "cost": 0.0,
+      "latency_seconds": 53.88
+    },
+    {
+      "task": "validate_signup",
+      "run": 3,
+      "passed": false,
+      "stop_reason": "finished",
+      "steps": 11,
+      "tokens": 33770,
+      "cost": 0.0,
+      "latency_seconds": 63.27
+    },
+    {
+      "task": "wordcount_lines_flag",
+      "run": 1,
+      "passed": false,
+      "stop_reason": "finished",
+      "steps": 11,
+      "tokens": 29523,
+      "cost": 0.0,
+      "latency_seconds": 46.45
+    },
+    {
+      "task": "wordcount_lines_flag",
+      "run": 2,
+      "passed": true,
+      "stop_reason": "finished",
+      "steps": 7,
+      "tokens": 14752,
+      "cost": 0.0,
+      "latency_seconds": 31.19
     },
     {
       "task": "wordcount_lines_flag",
       "run": 3,
       "passed": true,
       "stop_reason": "finished",
-      "steps": 7,
-      "tokens": 14952,
+      "steps": 8,
+      "tokens": 18270,
       "cost": 0.0,
-      "latency_seconds": 53.39
+      "latency_seconds": 36.77
     }
   ]
 }

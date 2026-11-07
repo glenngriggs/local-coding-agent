@@ -52,9 +52,10 @@ policy:
   # Protected paths can be read but not written. .gitconfig and .config are
   # here so the agent can't plant git settings that an allowed git command runs.
   protected_paths: [.git, .assistant, .github, config.yaml, .gitconfig, .config]
-  # Secret paths can't be read or written.
+  # Secret paths can't be read or written. .assistant holds saved sessions
+  # and the decision log, which can contain file contents and command output.
   secret_paths: [.env, .env.*, .ssh, id_rsa*, id_ed25519*, id_ecdsa*, "*.pem", "*.key",
-                 .netrc, .pypirc]
+                 .netrc, .pypirc, .assistant]
   # run_command refuses these wherever they show up in the command line:
   # network tools, privilege tools, shells (they'd run a whole command line
   # past these checks), deletes, and git commands that change config or remotes.
@@ -62,6 +63,17 @@ policy:
   blocked_commands: [curl, wget, ssh, scp, sftp, rsync, nc, ncat, netcat, telnet, ftp,
                      sudo, su, doas, sh, bash, zsh, dash,
                      rm, git config, git push, git remote]
+
+compaction:
+  # The model has a 16k context window. Past roughly max_tokens (estimated as
+  # characters / 4) the older middle of the conversation is summarized by
+  # the model, keeping the system prompt, the task and the last keep_last messages.
+  max_tokens: 10000
+  keep_last: 10
+
+sessions:
+  # Every agent run is saved here after each step, see `python -m assistant sessions`
+  dir: .assistant/sessions
 
 pair:
   # Run by /test from the repo root. `/test <command>` overrides it once.

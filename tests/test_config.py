@@ -22,6 +22,8 @@ policy:
   secret_paths: [".env"]
 compaction:
   max_tokens: 1000
+memory:
+  notes_dir: kb
 """
 
 
@@ -46,7 +48,20 @@ def test_loads_valid_config(tmp_path):
 
 def test_keeps_unknown_sections_in_raw(tmp_path):
     config = load_config(write_config(tmp_path, VALID))
-    assert config.raw["compaction"]["max_tokens"] == 1000
+    assert config.raw["memory"]["notes_dir"] == "kb"
+
+
+def test_compaction_and_sessions_sections(tmp_path):
+    config = load_config(write_config(tmp_path, VALID))
+    assert config.compaction.max_tokens == 1000
+    assert config.compaction.keep_last == 10  # default
+    assert config.sessions.dir == ".assistant/sessions"
+
+
+def test_compaction_limits_must_be_positive(tmp_path):
+    path = write_config(tmp_path, VALID.replace("max_tokens: 1000", "max_tokens: 0"))
+    with pytest.raises(ConfigError, match="compaction"):
+        load_config(path)
 
 
 def test_policy_section(tmp_path):

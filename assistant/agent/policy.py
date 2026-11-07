@@ -76,6 +76,12 @@ class Policy:
         for blocked in self.config.blocked_commands:
             if contains_run(names, blocked.lower().split()):
                 return deny(f"{blocked!r} is not allowed", f"blocked_commands {blocked!r}")
+        # Global options before the subcommand would get around the checks
+        # above (`git -C . config`, `git --no-pager push`), and `-c` sets any
+        # config value inline. The agent never needs them.
+        for i, name in enumerate(names[:-1]):
+            if name == "git" and words[i + 1].startswith("-"):
+                return deny("git options before the subcommand are not allowed", "git options")
 
         # We can't tell whether a command reads or writes the files it names,
         # so naming a secret or protected path is enough to block it. Values

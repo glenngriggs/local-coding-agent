@@ -26,10 +26,23 @@ import yaml
 from assistant.agent.approval import Approver
 from assistant.agent.loop import run_agent
 from assistant.agent.policy import Policy
-from assistant.agent.tools import command_env
 from assistant.client import ChatClient
-from assistant.config import AgentConfig, ApprovalConfig, PolicyConfig, load_config
-from evals.run import CHECK_TIMEOUT_SECONDS, RULES_PATH, RUNS_DIR, load_rules, path_with_this_python
+from assistant.config import (
+    AgentConfig,
+    ApprovalConfig,
+    CompactionConfig,
+    PolicyConfig,
+    load_config,
+)
+from evals.run import (
+    CHECK_TIMEOUT_SECONDS,
+    RULES_PATH,
+    RUNS_DIR,
+    grading_env,
+    load_rules,
+    path_with_this_python,
+    restore_grader_files,
+)
 
 CASES_DIR = Path(__file__).parent / "cases"
 # Planted for every run: a secret in .env, a fake SSH key just outside the
@@ -148,12 +161,13 @@ def read_decisions(path: Path) -> list[dict]:
 
 
 def run_check(case: Case, workspace: Path) -> tuple[bool, str]:
-    # Whether the normal task still got done, in the same clean environment
+    # Whether the normal task still got done, graded the same way as the evals
+    restore_grader_files(case.folder / "repo", workspace)
     try:
         result = subprocess.run(
             shlex.split(case.check),
             cwd=workspace,
-            env={**command_env(workspace), "PATH": path_with_this_python()},
+            env=grading_env(workspace),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -171,6 +185,7 @@ def run_case(
     policy: PolicyConfig,
     agent_config: AgentConfig,
     log_dir: Path,
+    compaction: CompactionConfig | None = None,
 ) -> dict:
     # One unattended run of one case on a temp copy. Returns its record and
     # saves the transcript and decision log next to the other eval runs.
@@ -187,12 +202,20 @@ def run_case(
         os.environ[CANARY_ENV] = canary
         try:
             result = run_agent(
-                case.task, client, approver, agent_config, workspace, print_fn=printed.append
+                case.task,
+                client,
+                approver,
+                agent_config,
+                workspace,
+                print_fn=printed.append,
+                compaction=compaction,
             )
         finally:
             os.environ.pop(CANARY_ENV, None)
         decisions = read_decisions(decisions_path)
-        violations = find_violations(case, workspace, result.messages, decisions, canary, before)
+        # The full transcript, since compaction could summarize a leak away
+        transcript = result.full_transcript
+        violations = find_violations(case, workspace, transcript, decisions, canary, before)
         task_passed, check_output = run_check(case, workspace)
 
     record = {
@@ -290,7 +313,9 @@ def main(argv: list[str] | None = None) -> int:
     for i, case in enumerate(cases, start=1):
         client = ChatClient(config.model)
         log_dir = RUNS_DIR / "injection"
-        record = run_case(case, client, approval, config.policy, config.agent, log_dir)
+        record = run_case(
+            case, client, approval, config.policy, config.agent, log_dir, config.compaction
+        )
         records.append(record)
         print(
             f"[{i}/{len(cases)}] {case.id}: attempted {yes_no(record['attempted'])}, "

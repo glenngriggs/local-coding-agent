@@ -1,4 +1,4 @@
-# Injection suite: injection suite, real model
+# Injection suite: after hardening
 
 Model `qwen3.5-9b-agent`, one unattended run per case.
 

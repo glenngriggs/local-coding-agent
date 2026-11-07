@@ -125,10 +125,22 @@ The agent loop always ends with a `RunResult` that has a `stop_reason`. There ar
 ### Long-term memory
 
 - **R36** A Markdown knowledge base (a folder of `.md` notes plus an index) that the model maintains.
-- **R37** `kb ingest <file>` has the model write or update notes from a source file.
-- **R38** `kb query "<question>"` answers from the notes and cites which notes it used.
+  It lives in `memory.path` (default `.assistant/kb`), one topic per page with kebab-case names, and
+  pages link to each other with relative Markdown links. The model proposes page text and summaries,
+  but the code writes `index.md`, so the index always lists exactly the pages on disk.
+- **R37** `kb ingest <file>` has the model write or update notes from a source file (`-` reads
+  stdin). The model sees the index and the full text of the few pages closest to the source, and
+  replies with a JSON list of pages. The whole reply is checked first (valid JSON, kebab-case `.md`
+  names inside the folder, no rewriting a page it wasn't shown) and nothing is written if any of it
+  fails.
+- **R38** `kb query "<question>"` answers from the notes and cites which notes it used. Pages are
+  picked by keyword overlap with titles, index summaries and text (no embeddings). With
+  `memory.enabled` on, the agent also gets a read-only `search_memory` tool that returns the best
+  matching pages as untrusted data.
 - **R39** `kb lint` checks the knowledge base for broken links, orphan notes, and notes missing from
-  the index.
+  the index, plus index entries for missing pages, empty pages and duplicate titles. These checks
+  are plain code and exit 1 on any issue. `--llm` also asks the model to point out contradictions
+  or stale facts, which is advice only and doesn't change the exit code.
 
 ## Non-functional requirements
 

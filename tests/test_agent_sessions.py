@@ -37,9 +37,36 @@ def test_load_refuses_unknown_or_odd_ids(tmp_path, bad_id):
 
 def test_load_reports_a_broken_file(tmp_path):
     (tmp_path / "s").mkdir()
-    (tmp_path / "s" / "x.json").write_text("{not json")
+    (tmp_path / "s" / "20261025-193012-a3f9.json").write_text("{not json")
     with pytest.raises(SessionError, match="can't be read"):
-        sessions.load("x", tmp_path / "s")
+        sessions.load("20261025-193012-a3f9", tmp_path / "s")
+
+
+def test_new_ids_match_the_id_format(tmp_path):
+    assert sessions.SESSION_ID.fullmatch(sessions.new_session("t", tmp_path).id)
+
+
+def test_load_refuses_a_file_holding_another_id(tmp_path):
+    folder = tmp_path / "s"
+    session = sessions.new_session("t", tmp_path)
+    sessions.save(session, folder)
+    copy = folder / "20261025-193012-a3f9.json"
+    copy.write_text((folder / f"{session.id}.json").read_text())
+    with pytest.raises(SessionError, match="holds id"):
+        sessions.load("20261025-193012-a3f9", folder)
+    # The listing skips it too, and only shows the real one
+    assert [s.id for s in sessions.list_sessions(folder)] == [session.id]
+
+
+@pytest.mark.parametrize(
+    "bad_id", ["../evil", "x", "20261025-193012-A3F9", "20261025-193012-a3f9/.."]
+)
+def test_save_refuses_odd_ids(tmp_path, bad_id):
+    session = sessions.new_session("t", tmp_path)
+    session.id = bad_id
+    with pytest.raises(SessionError, match="bad session id"):
+        sessions.save(session, tmp_path / "s")
+    assert not (tmp_path / "s").exists()
 
 
 def test_list_skips_broken_files(tmp_path):

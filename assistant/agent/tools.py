@@ -1,4 +1,5 @@
-# The agent's four tools and the JSON schemas the model sees for them.
+# The agent's four tools and the JSON schemas the model sees for them, plus
+# search_memory when the knowledge base is turned on.
 # Every path is relative to the workspace root and can't leave it. Anything
 # that goes wrong comes back as an error result for the model to read,
 # never as an exception that ends the run.
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from assistant.client import ToolCall
+from assistant.memory import kb
 from assistant.pair.context import ContextError, resolve_in_root
 
 # Only the tail of command output goes back to the model. Test runners put
@@ -71,9 +73,17 @@ TOOL_SCHEMAS = [
     ),
 ]
 
+# Only sent to the model when memory.enabled is on in config.yaml
+SEARCH_MEMORY_SCHEMA = _schema(
+    "search_memory",
+    "Search the project's knowledge base of notes and get the best matching pages. "
+    "Read-only. Useful for project conventions and past decisions.",
+    {"query": "A few keywords, like: retry policy timeouts"},
+)
+
 TOOL_PARAMS = {
     schema["function"]["name"]: schema["function"]["parameters"]["required"]
-    for schema in TOOL_SCHEMAS
+    for schema in [*TOOL_SCHEMAS, SEARCH_MEMORY_SCHEMA]
 }
 
 
@@ -100,7 +110,10 @@ def check_arguments(call: ToolCall) -> str | None:
     return None
 
 
-def run_tool(call: ToolCall, workspace: Path, command_timeout: float) -> ToolResult:
+def run_tool(
+    call: ToolCall, workspace: Path, command_timeout: float, kb_dir: Path | None = None
+) -> ToolResult:
+    # kb_dir is the knowledge base folder, or None when memory is off
     error = check_arguments(call)
     if error:
         return ToolResult(f"Error: {error}", is_error=True)
@@ -112,6 +125,10 @@ def run_tool(call: ToolCall, workspace: Path, command_timeout: float) -> ToolRes
             output = write_file(workspace, args["path"], args["content"])
         elif call.name == "run_command":
             output = run_command(workspace, args["command"], command_timeout)
+        elif call.name == "search_memory":
+            if kb_dir is None:
+                raise ToolError("memory is turned off, so search_memory isn't available")
+            output = kb.search_memory(kb_dir, args["query"])
         else:  # finish is handled by the loop, this just echoes the summary
             output = args["summary"]
     except ToolError as e:
@@ -231,6 +248,7 @@ def short_args(call: ToolCall) -> str:
         content = args.get("content")
         size = f" ({len(content)} chars)" if isinstance(content, str) else ""
         return f"{args.get('path')}{size}"
-    text = str(args.get("command") or args.get("path") or args.get("summary") or args)
+    text = args.get("command") or args.get("path") or args.get("query") or args.get("summary")
+    text = str(text or args)
     text = text.replace("\n", " ")
     return text if len(text) <= 80 else text[:77] + "..."

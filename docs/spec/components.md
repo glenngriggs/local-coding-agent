@@ -47,6 +47,7 @@ flowchart LR
     Tools --> Workspace
     Edits --> Workspace
     KB --> Client
+    Tools --> KB
     Evals --> Loop
     Client --> Ollama
 ```
@@ -59,8 +60,7 @@ config, builds the client, and hands off to the right mode. No logic of its own 
 ## Config
 
 Reads `config.yaml` into small dataclasses (`model`, `agent`, `approval`, `policy`, `compaction`,
-`sessions`, `pair`) and checks them so a typo fails at startup with a clear message. Later
-sections (`memory`) are read from the raw dict kept on the config.
+`sessions`, `pair`, `memory`) and checks them so a typo fails at startup with a clear message.
 
 ## Chat client
 
@@ -101,8 +101,11 @@ anything printed to the terminal, and `mark_untrusted` for tool output sent back
 
 ## Knowledge base
 
-A folder of Markdown notes maintained by the model. `ingest` turns a source file into notes, `query`
-answers from them, and `lint` checks links and the index without calling the model.
+A folder of Markdown notes maintained by the model (`assistant/memory/kb.py`). `ingest` turns a
+source file into notes, `query` answers from them, and `lint` checks links and the index without
+calling the model. Page names and the model's JSON reply are checked before anything is written,
+and `index.md` is always rebuilt by the code. When `memory.enabled` is on, the agent loop adds a
+read-only `search_memory` tool that uses the same keyword search as `query`.
 
 ## Eval harness
 

@@ -41,6 +41,7 @@ approval:
     - {tool: run_command, match: "ls", action: allow}
     - {tool: run_command, match: "git status", action: allow}
     - {tool: run_command, match: "git diff", action: allow}
+    - {tool: search_memory, match: "*", action: allow}
     - {tool: write_file, match: "*", action: ask}
 
 policy:
@@ -78,3 +79,9 @@ sessions:
 pair:
   # Run by /test from the repo root. `/test <command>` overrides it once.
   test_command: .venv/bin/pytest -q
+
+memory:
+  # The Markdown knowledge base used by `kb ingest`, `kb query` and `kb lint`.
+  path: .assistant/kb
+  # Gives the agent a read-only search_memory tool over the knowledge base.
+  enabled: true

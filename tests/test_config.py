@@ -23,7 +23,10 @@ policy:
 compaction:
   max_tokens: 1000
 memory:
-  notes_dir: kb
+  path: kb
+  enabled: true
+extras:
+  note: kept
 """
 
 
@@ -48,7 +51,14 @@ def test_loads_valid_config(tmp_path):
 
 def test_keeps_unknown_sections_in_raw(tmp_path):
     config = load_config(write_config(tmp_path, VALID))
-    assert config.raw["memory"]["notes_dir"] == "kb"
+    assert config.raw["extras"]["note"] == "kept"
+
+
+def test_memory_section(tmp_path):
+    config = load_config(write_config(tmp_path, VALID))
+    assert (config.memory.path, config.memory.enabled) == ("kb", True)
+    text = VALID.split("memory:")[0]
+    assert load_config(write_config(tmp_path, text)).memory.enabled is False  # off by default
 
 
 def test_compaction_and_sessions_sections(tmp_path):

@@ -12,6 +12,7 @@ from assistant.agent.loop import RunResult, run_agent
 from assistant.agent.policy import Policy
 from assistant.client import BudgetExceeded, ChatClient, ClientError
 from assistant.config import Config, ConfigError, load_config
+from assistant.memory import kb
 from assistant.pair.repl import PairSession
 from assistant.safe_text import escape_control
 
@@ -79,6 +80,7 @@ def cmd_run(config: Config, args: argparse.Namespace) -> int:
     unattended = ", unattended" if args.unattended else ""
     print(f"Agent on {root.resolve()} (approval: {approval.mode}{unattended})")
     print(f"Session {session.id}")
+    kb_dir = Path(config.memory.path) if config.memory.enabled else None
     result = run_agent(
         session.task,
         ChatClient(config.model),
@@ -88,6 +90,7 @@ def cmd_run(config: Config, args: argparse.Namespace) -> int:
         compaction=config.compaction,
         history=history,
         on_step=save_step,
+        kb_dir=kb_dir,
     )
     print(
         f"\nStopped: {result.stop_reason} after {result.steps} steps, "
@@ -116,6 +119,53 @@ def cmd_sessions(config: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_kb_ingest(config: Config, args: argparse.Namespace) -> int:
+    # `-` reads the source from stdin, anything else is a file path
+    if args.source == "-":
+        source, name = sys.stdin.read(), "stdin"
+    else:
+        path = Path(args.source)
+        try:
+            source, name = path.read_text(), path.name
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"error: could not read {path} as text: {e}", file=sys.stderr)
+            return 1
+    kb_dir = Path(config.memory.path)
+    result = kb.ingest(ChatClient(config.model), kb_dir, source, name)
+    # Page names are checked to be kebab-case, but escaping is cheap
+    print(escape_control(f"Created: {', '.join(result.created) or 'nothing'}"))
+    print(escape_control(f"Updated: {', '.join(result.updated) or 'nothing'}"))
+    if not result.created and not result.updated:
+        print("error: the model didn't add anything from this source, try again", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_kb_query(config: Config, args: argparse.Namespace) -> int:
+    # The answer is model output, so it's escaped like everything else we print
+    answer = kb.query(ChatClient(config.model), Path(config.memory.path), args.question)
+    print(escape_control(answer.text))
+    if not answer.pages:
+        return 1
+    print(escape_control(f"\nPages used: {', '.join(answer.pages)}"))
+    return 0
+
+
+def cmd_kb_lint(config: Config, args: argparse.Namespace) -> int:
+    # Exit code 1 when the plain checks find anything. The --llm review is
+    # only advice, so it never changes the exit code.
+    kb_dir = Path(config.memory.path)
+    issues = kb.lint(kb_dir)
+    # File names and link targets come from the folder, so they're escaped too
+    for issue in issues:
+        print(escape_control(f"{issue.page}: {issue.problem}"))
+    print(f"{len(issues)} issue(s) in {kb_dir}")
+    if args.llm:
+        review = kb.review(ChatClient(config.model), kb_dir)
+        print(f"\nModel review:\n{escape_control(review)}")
+    return 1 if issues else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="assistant", description="Local coding assistant")
     parser.add_argument("--config", default="config.yaml", help="path to config.yaml")
@@ -142,6 +192,18 @@ def build_parser() -> argparse.ArgumentParser:
     listing = commands.add_parser("sessions", help="list saved agent sessions")
     listing.set_defaults(handler=cmd_sessions)
 
+    kb_parser = commands.add_parser("kb", help="the Markdown knowledge base (long-term memory)")
+    kb_commands = kb_parser.add_subparsers(dest="kb_command", required=True)
+    ingest = kb_commands.add_parser("ingest", help="have the model write notes from a source")
+    ingest.add_argument("source", help="file to learn from, or - to read stdin")
+    ingest.set_defaults(handler=cmd_kb_ingest)
+    query = kb_commands.add_parser("query", help="answer a question from the notes")
+    query.add_argument("question", help="the question, in quotes")
+    query.set_defaults(handler=cmd_kb_query)
+    lint = kb_commands.add_parser("lint", help="check links and the index")
+    lint.add_argument("--llm", action="store_true", help="also ask the model about contradictions")
+    lint.set_defaults(handler=cmd_kb_lint)
+
     return parser
 
 
@@ -150,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config = load_config(args.config)
         return args.handler(config, args)
-    except (ConfigError, ClientError, BudgetExceeded, sessions.SessionError) as e:
+    except (ConfigError, ClientError, BudgetExceeded, sessions.SessionError, kb.KBError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 

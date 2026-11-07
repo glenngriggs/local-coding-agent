@@ -91,6 +91,14 @@ class PairConfig:
 
 
 @dataclass
+class MemoryConfig:
+    # The knowledge base folder, and whether the agent gets the
+    # search_memory tool. The kb commands work either way.
+    path: str = ".assistant/kb"
+    enabled: bool = False
+
+
+@dataclass
 class Config:
     model: ModelConfig
     agent: AgentConfig
@@ -99,8 +107,9 @@ class Config:
     compaction: CompactionConfig
     sessions: SessionsConfig
     pair: PairConfig
-    # The whole parsed file, so later sections (like memory) can read their
-    # own keys without a dataclass for each one yet.
+    memory: MemoryConfig
+    # The whole parsed file, kept for any section that doesn't have its
+    # own dataclass yet.
     raw: dict[str, Any]
 
 
@@ -129,6 +138,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         compaction=_build_section(CompactionConfig, "compaction", raw.get("compaction")),
         sessions=_build_section(SessionsConfig, "sessions", raw.get("sessions")),
         pair=_build_section(PairConfig, "pair", raw.get("pair")),
+        memory=_build_section(MemoryConfig, "memory", raw.get("memory")),
         raw=raw,
     )
     _check_approval(config.approval)

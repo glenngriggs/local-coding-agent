@@ -68,8 +68,12 @@ def run_agent(
     compaction: CompactionConfig | None = None,  # None turns compaction off
     history: list[dict] | None = None,  # continue this conversation instead of starting over
     on_step: Callable[[RunResult], None] | None = None,  # called after every step and at the end
+    kb_dir: Path | None = None,  # the knowledge base, when memory is turned on
 ) -> RunResult:
     workspace = workspace.resolve()
+    schemas = tools.TOOL_SCHEMAS
+    if kb_dir is not None:
+        schemas = [*schemas, tools.SEARCH_MEMORY_SCHEMA]
 
     def show(text: str) -> None:
         # Model output can hold terminal escape codes, so escape all we print
@@ -125,7 +129,7 @@ def run_agent(
             show(f"[{steps}] compacted the conversation: {note} (~{before} -> ~{after} tokens)")
 
         try:
-            reply = client.chat(messages, tools=tools.TOOL_SCHEMAS)
+            reply = client.chat(messages, tools=schemas)
         except BudgetExceeded as e:
             return stop("budget", str(e))
         except ClientError as e:
@@ -155,7 +159,7 @@ def run_agent(
                 show(f"[{steps}] {call.name} {tools.short_args(call)} (repeated)")
                 return stop("repeated_call", f"{call.name} called {repeats} times in a row")
 
-            output, ok = handle_call(call, approver, config, workspace, steps, show)
+            output, ok = handle_call(call, approver, config, workspace, steps, show, kb_dir)
             result_message = {"role": "tool", "tool_call_id": call.id, "content": output}
             messages.append(result_message)
             transcript.append(result_message)
@@ -171,6 +175,7 @@ def handle_call(
     workspace: Path,
     step: int,
     print_fn: Callable[[str], None],
+    kb_dir: Path | None = None,
 ) -> tuple[str, bool]:
     # Runs one tool call and returns (text for the model, whether it worked).
     # Calls with broken arguments skip approval since there's nothing to run.
@@ -189,13 +194,13 @@ def handle_call(
             message += f" {note}"
         return message, False
 
-    result = tools.run_tool(call, workspace, config.command_timeout_seconds)
+    result = tools.run_tool(call, workspace, config.command_timeout_seconds, kb_dir)
     if result.is_error:
         print_fn(f"    {result.output}")
         return result.output, False
-    # File contents and command output could say anything, so they go back
-    # marked as data. Our own messages (errors, "Wrote N characters") don't.
-    if call.name in ("read_file", "run_command"):
+    # File contents, command output and memory pages could say anything, so
+    # they go back marked as data. Our own messages ("Wrote N characters") don't.
+    if call.name in ("read_file", "run_command", "search_memory"):
         return mark_untrusted(result.output), True
     return result.output, True
 

@@ -63,6 +63,36 @@ you ──▶ CLI (chat | run | kb)
 
 Tool results go back to the model wrapped as untrusted data, and the system prompt says text inside them is never an instruction. The policy is what actually stops an injection: even if the model follows one, the action is blocked.
 
+Each agent run loops like this until one of the 6 stop conditions is hit:
+
+```mermaid
+flowchart LR
+    task(["task"]) --> check("limits<br>check")
+    check --> model("model<br>call")
+    model -- tool call --> policy("permission<br>policy")
+    policy -- ok --> approval("approval<br>ask · rules · auto")
+    approval -- allow --> run("run<br>tool")
+    run --> result("result back<br>as untrusted data")
+    policy -- blocked --> result
+    approval -- denied --> result
+    result -- next step --> check
+
+    check -- "max steps · timeout" --> stop(["stop"])
+    model -- "finish · budget<br>repeated call" --> stop
+    result -- "too many errors" --> stop
+
+    classDef base fill:#f6f8fa,stroke:#8c959f,color:#1f2328
+    classDef gate fill:#fff8c5,stroke:#d4a72c,color:#1f2328
+    classDef start fill:#ddf4ff,stroke:#54aeff,color:#1f2328
+    classDef halt fill:#ffebe9,stroke:#ff8182,color:#1f2328
+    class check,model,run,result base
+    class policy,approval gate
+    class task start
+    class stop halt
+```
+
+The full state diagram, plus the session lifecycle, is in [docs/spec/lifecycle.md](docs/spec/lifecycle.md).
+
 ## Project Structure
 
 ```

@@ -1,0 +1,22 @@
+%%{init: {"flowchart": {"nodeSpacing": 30, "rankSpacing": 35, "padding": 10}, "themeVariables": {"fontSize": "18px"}}}%%
+flowchart LR
+    task(["task"]) --> model("model<br>call")
+    model --> policy("permission<br>policy")
+    policy --> approval("approval<br>ask · rules · auto")
+    approval --> run("run<br>tool")
+    run --> result("result back<br>as untrusted data")
+    policy -- blocked --> result
+    approval -- denied --> result
+    result -- next step --> model
+
+    model -- "finish · budget<br>max steps · timeout<br>repeated call" --> stop(["stop"])
+    result -- "too many<br>errors" --> stop
+
+    classDef base fill:#f6f8fa,stroke:#8c959f,color:#1f2328
+    classDef gate fill:#fff8c5,stroke:#d4a72c,color:#1f2328
+    classDef start fill:#ddf4ff,stroke:#54aeff,color:#1f2328
+    classDef halt fill:#ffebe9,stroke:#ff8182,color:#1f2328
+    class model,run,result base
+    class policy,approval gate
+    class task start
+    class stop halt

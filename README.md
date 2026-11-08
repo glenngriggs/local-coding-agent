@@ -65,32 +65,12 @@ Tool results go back to the model wrapped as untrusted data, and the system prom
 
 Each agent run loops like this until one of the 6 stop conditions is hit:
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 30, "rankSpacing": 35, "padding": 10}}}%%
-flowchart LR
-    task(["task"]) --> model("model<br>call")
-    model --> policy("permission<br>policy")
-    policy --> approval("approval<br>ask · rules · auto")
-    approval --> run("run<br>tool")
-    run --> result("result back<br>as untrusted data")
-    policy -- blocked --> result
-    approval -- denied --> result
-    result -- next step --> model
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/agent-loop-dark.png">
+  <img src="docs/images/agent-loop-light.png" alt="Agent loop: model call, permission policy, approval, run tool, result back to the model, with the 6 stop conditions">
+</picture>
 
-    model -- "finish · budget · max steps<br>timeout · repeated call" --> stop(["stop"])
-    result -- "too many<br>errors" --> stop
-
-    classDef base fill:#f6f8fa,stroke:#8c959f,color:#1f2328
-    classDef gate fill:#fff8c5,stroke:#d4a72c,color:#1f2328
-    classDef start fill:#ddf4ff,stroke:#54aeff,color:#1f2328
-    classDef halt fill:#ffebe9,stroke:#ff8182,color:#1f2328
-    class model,run,result base
-    class policy,approval gate
-    class task start
-    class stop halt
-```
-
-The full state diagram, plus the session lifecycle, is in [docs/spec/lifecycle.md](docs/spec/lifecycle.md).
+The full state diagram, plus the session lifecycle, is in [docs/spec/lifecycle.md](docs/spec/lifecycle.md). The image is made from [docs/images/agent-loop.mmd](docs/images/agent-loop.mmd).
 
 ## Project Structure
 
@@ -125,6 +105,7 @@ The full state diagram, plus the session lifecycle, is in [docs/spec/lifecycle.m
 ├── tests/                     # pytest suite, runs on a scripted fake model
 ├── docs/
 │   ├── spec/                  # Requirements, components, sequence, lifecycle
+│   ├── images/                # Agent loop diagram and its Mermaid source
 │   └── features.md            # The 7 pair-programming features
 ├── ollama/Modelfile           # qwen3.5:9b with a 16k context window
 ├── .github/workflows/ci.yml
